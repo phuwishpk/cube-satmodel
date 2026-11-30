@@ -4,9 +4,9 @@
 
   const STATIC = {
     en: {
-      pageTitle: 'CubeSat 2U Testbed Simulator',
-      'h.title': 'CubeSat 2U Testbed Simulator',
-      'h.lede': 'Compare a reaction wheel inside the satellite against a top-mounted stepper twisting the suspension sling. Built around a real Universal 2U CubeSat model with ESP32, Arduino Uno, Raspberry Pi 4, and 7 sensors—all simulated in physics every 25 µs.',
+      pageTitle: 'CubeSat Sling Testbed Simulator',
+      'h.title': 'CubeSat Sling Testbed Simulator',
+      'h.lede': 'A CubeSat hangs from a line and turns two ways: a reaction wheel on top of the satellite, or a stepper on the rig twisting the sling. Pick one of two real satellite models, the Universal 2U Cubesat or the ArduSat 1U. Inside are an ESP32, an Arduino Uno and a Raspberry Pi 4 with 7 kinds of sensors, all simulated in physics every 25 µs.',
       'theme.light': 'Light',
       'theme.dark': 'Dark',
       'view.nocam': 'No camera<br>Raspberry Pi is on the top rig',
@@ -32,6 +32,7 @@
       'tab.wire': 'Sling',
       'tab.sen': 'Sensors',
       'tab.brd': 'Boards',
+      'ctl.sat': 'Satellite Model',
       'ctl.method': 'Actuation Method',
       'ctl.actRw': 'Reaction Wheel on CubeSat',
       'ctl.actSling': 'Top-Twisted Sling',
@@ -153,7 +154,7 @@
       'notes.est3': 'Twisted-sling η factor, stray magnetic fields, and board power draw are estimates.',
       'notes.est4': 'Pendulum swing and gearbox backlash are not modeled.',
       'notes.est5': 'Steel wheel Ø70 × 8 mm (J ≈ 1.5 × 10⁻⁴ kg·m²) and bearing friction are approximate.',
-      'foot.p1': '3D CubeSat Model: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> by Juliano85, CC BY-NC-SA (non-commercial), converted from original STL files and assembled by mounting holes.',
+      'foot.p1': '3D CubeSat Model: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> by Juliano85, CC BY-NC-SA (non-commercial), converted from original STL files and assembled by mounting holes. · <a href="https://www.thingiverse.com/thing:27300">ArduSat - The Arduino CubeSat Satellite (full scale model)</a> by MAKERFAM, from the original files by Joel Spark of the ArduSat team, CC BY-SA. Uses the frame, solar panels and rods, with a camera window cut in one panel; the cards inside were redesigned to hold the real boards. This page\'s ardusat.js is released under CC BY-SA 4.0.',
       'foot.p2': 'Board Imagery: Arduino Uno R3 from <a href="https://github.com/arduino/docs-content">Arduino Documentation</a> (CC BY-SA 4.0) · ESP32-DevKitC V4 from <a href="https://github.com/espressif/esp-dev-kits">Espressif Docs</a> (CC BY-SA 4.0) · Raspberry Pi 4, GY-521, A4988, DRV8825, LM2596, Photodiodes, Mini Breadboard, and HC-05 from <a href="https://github.com/fritzing/fritzing-parts">Fritzing parts</a> (CC BY-SA 3.0) · HMC5883L, INA219, and AS5600 from <a href="https://github.com/adafruit/Fritzing-Library">Adafruit Fritzing Library</a> (CC BY-SA 3.0). Cropped, background-removed, and callouts cleaned.',
       'foot.p3': '3D Electronic Parts (headers, sockets, jacks, micro-USB, RJ45, capacitors, crystals, DIP/SOT/TO ICs, inductors, trimpots, terminal blocks, 18650 holder) from <a href="https://github.com/KiCad/kicad-packages3D">KiCad 3D models</a> (CC BY-SA 4.0). textures.js and parts3d.js are released under CC BY-SA 4.0. Simplified geometry for remaining parts · Rendered with three.js.'
     }
@@ -222,6 +223,11 @@
       topNoteSling: 'อีกสองบอร์ดจะย้ายไปอยู่ในดาวเทียมและสลับหน้าที่กันเอง',
       wtNoteRw: 'ตรงกับสายในภาพ 3 มิติ สายไปไดรเวอร์ล้อรวมเป็นกลุ่มขึ้นทางด้านซ้ายของโครง ผ่านช่องในแผ่นฐานไปบัดกรีใต้แผ่นวงจรไดรเวอร์ สาย AS5600 ลงทางรูกลางใต้มอเตอร์ สาย HMC5883L ออกทางช่องข้างของแผ่นล่าง',
       wtNoteSling: 'ตรงกับสายในภาพ 3 มิติ บนแท่นใช้สายจัมเปอร์หัว Dupont ผ่านเบรดบอร์ดเล็ก ในดาวเทียมใช้สายบัดกรีและหัว Dupont รวมกลุ่มด้วยท่อหด',
+      satNote2u: (m) => `Universal 2U Cubesat สูงราว 20 ซม. บอร์ดวางบนแผ่นรองสองชั้นตามแนวตั้ง แบต 2S อยู่ชั้นล่าง กล้องมองออกด้านข้าง ต่อบอร์ดกันด้วยสาย USB หรือ UART มวลรวมเริ่มที่ ${m} กก.`,
+      satNoteArdu: (hub, obc, m) => `ArduSat 1U ขนาดราว 10 × 10 × 10 ซม. แผงโซลาร์สี่ด้าน ข้างในเป็นการ์ดพิมพ์ 3 มิติสามแผ่นเรียงกัน: การ์ดไฟ (แบต 2S สวิตช์ INA219 LM2596) การ์ดบอร์ดอ่านเซนเซอร์ และการ์ด OBC กล้องมองออกทางช่องในแผงโซลาร์ ใช้บอร์ดชุดเดิมจัดวางใหม่ ระหว่างการ์ดแคบจนเสียบสาย USB ไม่ได้ ${hub} จึงคุยกับ ${obc} ทาง UART มวลรวมเริ่มที่ ${m} กก.`,
+      hmcWhereRwArdu: 'ติดบนขาพลาสติกใต้ดาวเทียม ห่างแม่เหล็กของมอเตอร์ล้อราว 16 ซม. ใกล้กว่าบน 2U สนามรบกวนจึงแรงกว่า',
+      wtNoteRwArdu: 'ตรงกับสายในภาพ 3 มิติ ใน ArduSat สายข้ามการ์ดลอดช่องว่างใต้และเหนือการ์ด สายไปไดรเวอร์ล้อขึ้นทางกรอบบนที่เปิดโล่ง ผ่านช่องในแผ่นฐานล้อไปบัดกรีใต้แผ่นวงจรไดรเวอร์ สาย AS5600 ลงทางรูกลางใต้มอเตอร์ สาย HMC5883L ลอดกรอบล่างไปที่ขาตั้ง ขาโฟโตไดโอดเดินตามผิวนอกแผงโซลาร์แล้วลอดใต้กรอบล่างเข้าไป',
+      wtNoteSlingArdu: 'ตรงกับสายในภาพ 3 มิติ บนแท่นใช้สายจัมเปอร์หัว Dupont ผ่านเบรดบอร์ดเล็ก ใน ArduSat สายข้ามการ์ดลอดช่องว่างใต้และเหนือการ์ด สาย HMC5883L ขึ้นทางกรอบบนไปที่แขนอะลูมิเนียม ขาโฟโตไดโอดเดินตามผิวนอกแผงโซลาร์แล้วลอดใต้กรอบล่างเข้าไป',
       codeTopHeadRw: 'โค้ดตัวอย่างสำหรับสถานีภาคพื้นบนแท่น', codeTopHeadSling: 'โค้ดตัวอย่างสำหรับบอร์ดบนแท่น',
       sys1Rw: 'บอร์ดในดาวเทียมส่งพัลส์ STEP/DIR ให้ไดรเวอร์บนหัวดาวเทียม ไดรเวอร์คุมกระแสสองเฟส มอเตอร์เร่งล้อเหล็ก แรงบิดเดียวกันดันตัวมอเตอร์ซึ่งยึดกับดาวเทียมไปทางตรงข้าม ดาวเทียมจึงหมุนสวนกับล้อ สายด้านบนแค่รับน้ำหนัก',
       sys1Sling: 'บอร์ดบนแท่นส่งพัลส์ STEP/DIR ให้ไดรเวอร์ ไดรเวอร์คุมกระแสสองเฟสตามมุมไมโครสเต็ป สนามแม่เหล็กดึงโรเตอร์ตาม แกนหมุนหัวสลิง สลิงบิดแล้วส่งแรงบิดลงไปที่ดาวเทียม',
@@ -326,6 +332,11 @@
       topNoteSling: 'The other two boards ride inside the CubeSat and swap OBC / Sensor Hub roles automatically.',
       wtNoteRw: 'Matches the 3D wiring: wheel driver leads bundle up the left frame through the top-plate slot. AS5600 leads drop through the center hole; HMC5883L exits the bottom slot.',
       wtNoteSling: 'Matches the 3D wiring: Dupont jumpers via mini breadboard on the rig, soldered and heat-shrunk bundles inside the CubeSat.',
+      satNote2u: (m) => `Universal 2U Cubesat, about 20 cm tall. The boards sit on two stacked mounting plates along its length, the 2S pack at the bottom, the camera looking out of a side; they link by USB or UART. Starting mass ${m} kg.`,
+      satNoteArdu: (hub, obc, m) => `ArduSat 1U, about 10 × 10 × 10 cm with solar panels on four sides. Inside, three 3D-printed cards stand one behind another: the power card (2S pack, switch, INA219, LM2596), the sensor-hub card and the OBC card; the camera looks out through a window in a solar panel. Same boards, rearranged: the cards are too close for a USB plug, so the ${hub} talks to the ${obc} over UART. Starting mass ${m} kg.`,
+      hmcWhereRwArdu: 'Mounted on a plastic bracket below the CubeSat, ~16 cm from the wheel motor magnet: closer than on the 2U, so the motor disturbs it more.',
+      wtNoteRwArdu: 'Matches the 3D wiring: in the ArduSat, wires cross between cards through the gaps under and over them. Wheel driver leads go up through the open top frame and the slot in the wheel deck to the driver board; AS5600 leads drop through the center hole; HMC5883L leads pass the bottom frame to the bracket. Photodiode leads run down the outside of the solar panels and in under the bottom frame.',
+      wtNoteSlingArdu: 'Matches the 3D wiring: Dupont jumpers via mini breadboard on the rig. In the ArduSat, wires cross between cards through the gaps under and over them; HMC5883L leads go up through the top frame to the aluminum arm; photodiode leads run down the outside of the solar panels and in under the bottom frame.',
       codeTopHeadRw: 'Sample Code for Ground Station Board', codeTopHeadSling: 'Sample Code for Rig Board',
       sys1Rw: 'A board inside the CubeSat sends STEP/DIR pulses to the top wheel driver. As the motor accelerates the steel wheel, equal and opposite reaction torque spins the CubeSat; the top line only supports weight.',
       sys1Sling: 'The rig board sends STEP/DIR pulses to the driver, modulating two-phase current. The rotating field pulls the rotor, twisting the sling to apply torque to the CubeSat.',

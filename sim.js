@@ -37,20 +37,30 @@
     nylon: { label: 'เอ็นไนลอน', G: 1.0e9, eta: 1.0, allow: 20e6 },
     pe: { label: 'สาย PE ถัก (Dyneema) บิดน้อยมาก', G: 1.5e9, eta: 0.05, allow: 1200e6 }
   };
-  function rolesFor(top) {
+  // which board does what for a given board on the frame. In the 1U ArduSat there is no room for a USB plug between
+  // the stacked boards, so the hub talks to the Pi over the Pi's GPIO UART (pins 8 and 10) instead of a USB cable.
+  function rolesFor(top, sat) {
+    const one = sat === 'ardusat';
     if (top === 'uno') return { top: 'uno', hub: 'esp32', obc: 'rpi',
       link: { label: 'Bluetooth SPP: RPi → HC-05 → Uno', lat: 18e-3, jit: 10e-3, loss: 0.002 },
-      serial: { label: 'UART 921600 บอด (ESP32 → RPi)', baud: 921600 } };
+      serial: { label: one ? 'UART 921600 บอด (ESP32 → GPIO 14/15 ของ RPi)' : 'UART 921600 บอด (ESP32 → RPi ทาง USB)',
+        labelEn: one ? 'UART 921600 baud (ESP32 → RPi GPIO 14/15)' : 'UART 921600 baud (ESP32 → RPi over USB)', baud: 921600 } };
     if (top === 'rpi') return { top: 'rpi', hub: 'uno', obc: 'esp32',
       link: { label: 'Wi-Fi UDP: ESP32 → RPi', lat: 5e-3, jit: 4e-3, loss: 0.005 },
-      serial: { label: 'UART 115200 บอด (Uno → ESP32 ผ่านตัวแปลงระดับ 5↔3.3 V)', baud: 115200 } };
+      serial: { label: 'UART 115200 บอด (Uno → ESP32 ผ่านตัวแบ่งแรงดัน 5 → 3.3 V)', labelEn: 'UART 115200 baud (Uno → ESP32 via 5 → 3.3 V divider)', baud: 115200 } };
     return { top: 'esp32', hub: 'uno', obc: 'rpi',
       link: { label: 'Wi-Fi UDP: RPi → ESP32', lat: 4e-3, jit: 3e-3, loss: 0.005 },
-      serial: { label: 'USB Serial 115200 บอด (Uno → RPi)', baud: 115200 } };
+      serial: one ? { label: 'UART 115200 บอด (Uno → GPIO 14/15 ของ RPi ผ่านตัวแบ่งแรงดัน 5 → 3.3 V)', labelEn: 'UART 115200 baud (Uno → RPi GPIO 14/15 via 5 → 3.3 V divider)', baud: 115200 }
+        : { label: 'USB Serial 115200 บอด (Uno → RPi)', labelEn: 'USB Serial 115200 baud (Uno → RPi)', baud: 115200 } };
   }
 
+  // the two satellites: mass with boards, air drag on the spin axis, and the wheel motor's stray field at the magnetometer
+  const SATS = {
+    '2u': { label: 'Universal 2U', mass: 0.85, cq: 3.7e-6, rotorUT: 0.35 },
+    ardusat: { label: 'ArduSat 1U', mass: 0.65, cq: 1.9e-6, rotorUT: 1.6 }      // 1U: half the height, pedestal closer to the motor
+  };
   const DEFAULTS = {
-    act: 'rw',
+    sat: '2u', act: 'rw',
     motor: '17HS4401', driver: 'TMC2209', ms: 16, Ipk: 1.2, Vs: 24, gear: 1, ihold: 0.5,
     vmax: 180, amax: 720,
     wire: 'pe', wd: 0.3, wl: 0.60, zeta: 0.01, mass: 0.85,
@@ -102,9 +112,9 @@
       this.ratio = (this.JcRW + this.Jw) / this.Jw;          // wheel turns per cube turn (momentum balance)
       const Jbody = this.rw ? this.JcRW + this.Jw : this.Jc;
       this.cw = 2 * p.zeta * Math.sqrt(this.kw * Jbody);
-      this.cq = 3.7e-6;
+      this.SAT = SATS[p.sat] || SATS['2u']; this.cq = this.SAT.cq;
       this.Tn = TAU * Math.sqrt(Jbody / this.kw);
-      this.roles = rolesFor(p.topBoard);
+      this.roles = rolesFor(p.topBoard, p.sat);
       this.bTop = BOARDS[this.roles.top]; this.bHub = BOARDS[this.roles.hub]; this.bObc = BOARDS[this.roles.obc];
       // step pulses: the frame board twists the sling; for the wheel, the ESP32 in the cube if there is one, else the Uno hub
       this.bStep = this.rw ? (this.roles.obc === 'esp32' ? this.bObc : this.bHub) : this.bTop;
@@ -176,7 +186,7 @@
         this.pendN = 0;
         S.eEnd = S.eApplied = E0 + S.micro * HALF / v;
       }
-      if (k === 'act') { p.act = v; this.reset(); return; }
+      if (k === 'act' || k === 'sat') { p[k] = v; this.reset(); return; }
       if (k === 'gear' && this.rw) { p.gear = v; this.derive(); this.applyMode(); return; }
       if (k === 'gear') {
         const phi = this.phi();
@@ -386,7 +396,7 @@
       let bf = p.earthH * Math.cos(psi) * 1.04 + h[0];
       let bl = p.earthH * Math.sin(psi) * 0.97 + h[1] + p.magCur * S.ibatt;
       const bu = -p.earthV + h[2];
-      if (this.rw) { const a = this.wheel(); bf += 0.35 * Math.cos(a); bl += 0.35 * Math.sin(a); }
+      if (this.rw) { const a = this.wheel(), u = this.SAT.rotorUT; bf += u * Math.cos(a); bl += u * Math.sin(a); }
       const n = 0.2, L = MAG_LSB;                            // µT rms; ±1.3 G range → 1090 LSB/G = 10.9 LSB/µT
       S.magReg[0] = Math.round((bf + n * this.gauss()) * L); S.magReg[1] = Math.round((bl + n * this.gauss()) * L); S.magReg[2] = Math.round((bu + n * this.gauss()) * L);
     }
@@ -542,7 +552,7 @@
 
   // the line each method wants: the wheel needs a line that hardly twists; the sling method needs a stiff one
   const SLING_FOR = { rw: { wire: 'pe', wd: 0.3 }, sling: { wire: 'rope', wd: 1.0 } };
-  const api = { Sim, MOTORS, DRIVERS, BOARDS, WIRES, SLING_FOR, rolesFor, DEFAULTS, wrapPi, wrap360, D2R, R2D, TAU, NR, MAG_LSB };
+  const api = { Sim, SATS, MOTORS, DRIVERS, BOARDS, WIRES, SLING_FOR, rolesFor, DEFAULTS, wrapPi, wrap360, D2R, R2D, TAU, NR, MAG_LSB };
   G.CubeSim = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

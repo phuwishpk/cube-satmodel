@@ -19,6 +19,7 @@
     if (out.driver && !CS.DRIVERS[out.driver]) delete out.driver;
     if (out.wire && !CS.WIRES[out.wire]) delete out.wire;
     if (out.act && !CS.SLING_FOR[out.act]) delete out.act;
+    if (out.sat && !CS.SATS[out.sat]) delete out.sat;
     if (out.topBoard && !CS.BOARDS[out.topBoard]) delete out.topBoard;
     const drv = CS.DRIVERS[out.driver || CS.DEFAULTS.driver];
     if (out.ms && drv.ms.indexOf(out.ms) < 0) delete out.ms;
@@ -44,6 +45,7 @@
 
   // ================================================================== 3D
   let renderer, scene, camera, controls, cube, asm, piCam, rigParts = {}, slots = {}, boards = {}, mats = {}, labels = [], wallMats = [], roseMat, floorMat, sunFaces = [];
+  let asms = {}, satParts = {}, satKey = '2u';          // both satellites are built; one is shown
   let has3D = !!THREE;
   const yTop = 1.34;
 
@@ -79,10 +81,12 @@
       tin: M(new THREE.Color('#c9cdd3').convertSRGBToLinear(), { metalness: 0.45, roughness: 0.3 }),    // connector shells
       brass: M(new THREE.Color('#c9a54e').convertSRGBToLinear(), { metalness: 0.8, roughness: 0.35 }),
       plate: M(new THREE.Color('#3b3f47').convertSRGBToLinear(), { roughness: 0.75 }),                 // 3D-printed PLA
-      pla: M(new THREE.Color('#2f3238').convertSRGBToLinear(), { roughness: 0.7 })
+      pla: M(new THREE.Color('#2f3238').convertSRGBToLinear(), { roughness: 0.7 }),
+      solar: M(new THREE.Color('#1b2a5e').convertSRGBToLinear(), { metalness: 0.35, roughness: 0.3, flatShading: true, side: THREE.DoubleSide })   // ArduSat solar panels
     };
+    mats.frameA = mats.frame.clone(); mats.frameA.side = THREE.DoubleSide;           // ArduSat parts: the STL faces are not all wound the same way
     mats.cell.color.set('#1f62c4').convertSRGBToLinear();
-    buildRoom(); buildRig(); buildCube(); rebuildMotor(); applyMethod3D(); placeBoards(); tuneEnv(scene);
+    buildRoom(); buildRig(); buildCube(); useSat(sim.P.sat); rebuildMotor(); applyMethod3D(); placeBoards(); tuneEnv(scene);
     const ro = new ResizeObserver(resize); ro.observe($('stage'));
     resize();
   }
@@ -320,9 +324,9 @@
     raised(g, 7.39, 8.7, 10.39, 11.64, 0.9, mats.black);
     return shade(g);
   }
-  function buildIna() {                                // Adafruit INA219 breakout, 25.4 × 20.3 mm
+  function buildIna(bare) {                            // Adafruit INA219 breakout, 25.4 × 20.3 mm (bare: wires soldered in the holes)
     const g = texBoard('ina219', 'INA219', { base: '#1b1b1f' });
-    put(g, 'PinHeader_1x06_P2.54mm_Vertical', 12.75, 17.78, 90);
+    if (!bare) put(g, 'PinHeader_1x06_P2.54mm_Vertical', 12.75, 17.78, 90);
     put(g, 'TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal', 12.63, 3.6, 180, { s: 0.68 });
     raised(g, 10.35, 7.5, 15.8, 10.85, 0.6, M2('#d8d8d0'));                                   // 0.1 Ω shunt
     raised(g, 10.8, 11.3, 14.4, 13.9, 0.9, mats.black);
@@ -549,7 +553,7 @@
   const UNO_PIN = { D0: [64.3, 1.7], D1: [61.7, 1.7], D2: [59.0, 1.7], D4: [53.8, 1.7], D5: [50.8, 1.7], D8: [41.8, 1.7], GND_T: [25.9, 1.7],
     SDA: [20.7, 1.7], SCL: [18.1, 1.7], IOREF: [30.9, 51.2], V33: [36.2, 51.2], V5: [38.7, 51.2], GND1: [41.2, 51.2], GND2: [43.7, 51.2],
     A0: [51.2, 51.2], A1: [53.8, 51.2], A2: [56.5, 51.2], A3: [59.0, 51.2] };
-  const RPI_PIN = { V33: 1, V5: 2, SDA: 3, V5b: 4, SCL: 5, GND: 6, GND9: 9, GPIO18: 12, GND14: 14, GPIO23: 16, GPIO24: 18 };
+  const RPI_PIN = { V33: 1, V5: 2, SDA: 3, V5b: 4, SCL: 5, GND: 6, TXD: 8, GND9: 9, RXD: 10, GPIO18: 12, GND14: 14, GPIO23: 16, GPIO24: 18 };
   function ctrlPin(H, key, b, name) {
     if (key === 'esp32') { const [r, i] = ESP_PIN[name]; return pinEnd(H, b, 1.1 + 2.528 * i, r ? 26.4 : 1.1, 'down'); }
     if (key === 'uno') { const [u, v] = UNO_PIN[name]; return pinEnd(H, b, u, v, 'sock'); }
@@ -671,23 +675,32 @@
   // −X side, and a yoke over the wheel carries the sling stud on the spin axis. The magnetometer moves to a printed
   // pedestal under the cube, as far as possible from the wheel motor's magnet.
   const RW = { deck: 102.45, rear: 110.45, cross: 184.45, tip: 212.45 };
-  function buildWheelTop(asm) {
-    const g = new THREE.Group(); asm.add(g); rigParts.rwTop = g;
-    const sh = new THREE.Shape(); sh.moveTo(-47, -47); sh.lineTo(47, -47); sh.lineTo(47, 47); sh.lineTo(-47, 47); sh.lineTo(-47, -47);
+  // where each satellite's top and bottom faces are, and what the wheel deck has to make room for
+  const SAT_GEO = {
+    '2u': { top: 99.45, bot: -99.45, rod: 41, notch: false, slot: [-40, -14, -31, -2], padX: 0, carZ: -19 },
+    ardusat: { top: 49.2, bot: -49.2, rod: 36, notch: true, slot: [-21, -11, -13, -1], padX: 18.5, liftMax: 22, carZ: -12 }
+  };
+  const geo = () => SAT_GEO[satKey];
+  function buildWheelTop(asm, G, P) {
+    const g = new THREE.Group(); g.position.y = G.top - 99.45; asm.add(g); P.rwTop = g;
+    const sh = new THREE.Shape();                        // deck outline; on ArduSat the corners give way to the rail feet
+    const outline = G.notch ? [[-41, -47], [41, -47], [41, -41], [47, -41], [47, 41], [41, 41], [41, 47], [-41, 47], [-41, 41], [-47, 41], [-47, -41], [-41, -41]]
+      : [[-47, -47], [47, -47], [47, 47], [-47, 47]];
+    outline.forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z)); sh.closePath();
     const hole = (x0, z0, x1, z1) => { const h = new THREE.Path(); h.moveTo(x0, z0); h.lineTo(x0, z1); h.lineTo(x1, z1); h.lineTo(x1, z0); h.lineTo(x0, z0); sh.holes.push(h); };
     hole(-9, 4, 9, 12);                                  // under the encoder header
-    hole(-40, -14, -31, -2);                             // harness slot under the driver carrier
+    hole(...G.slot);                                     // harness slot (under the driver carrier on the 2U, between the top bars on ArduSat)
     const dg = new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: false }); dg.rotateX(Math.PI / 2); dg.translate(0, RW.deck, 0);
     g.add(new THREE.Mesh(dg, mats.plate));
     for (const [x, z] of [[17.15, 17.15], [-17.15, 17.15], [17.15, -17.15], [-17.15, -17.15]]) at(box(8, 8, 8, mats.pla), x, RW.deck + 4, z, g);
     // encoder on the deck, header through the hole, chip under the rear-shaft magnet
-    const enc = buildAs5600(true); enc.position.set(0, RW.deck, 1.525); g.add(enc); rigParts.encRW = enc;
-    const rear = new THREE.Group(); g.add(rear); rigParts.rwRear = rear;
+    const enc = buildAs5600(true); enc.position.set(0, RW.deck, 1.525); g.add(enc); P.encRW = enc;
+    const rear = new THREE.Group(); g.add(rear); P.rwRear = rear;
     at(cyl(2.5, 2.5, 1.6, mats.steel, 14), 0, RW.rear - 0.8, 0, rear);
     at(box(1.2, 0.3, 5.6, mats.white), 0, -1.4, 0, at(cyl(3, 3, 2.5, mats.red, 20), 0, RW.rear - 1.6 - 1.25, 0, rear));   // diametric magnet
-    const mount = new THREE.Group(); g.add(mount); rigParts.wheelMount = mount;
+    const mount = new THREE.Group(); g.add(mount); P.wheelMount = mount;
     // Ø70 × 8 mm steel flywheel on a clamping hub, bolt heads and a paint mark so its turning shows
-    const fly = new THREE.Group(); g.add(fly); rigParts.flywheel = fly;
+    const fly = new THREE.Group(); g.add(fly); P.flywheel = fly;
     at(cyl(2.5, 2.5, 17, mats.steel, 14), 0, 7.5, 0, fly);
     at(cyl(8, 8, 12, mats.steel, 24), 0, 8, 0, fly);
     at(cyl(35, 35, 8, mats.steel, 64), 0, 10, 0, fly);
@@ -696,26 +709,27 @@
     at(box(20, 0.6, 3.2, mats.red), 21, 14.5, 0, fly);
     at(box(4, 3, 3, mats.black), 9, 4, 0, fly);                               // grub screw boss on the hub collar
     // yoke over the wheel: four rods and a cross carrying the sling stud on the spin axis
-    for (const [x, z] of [[41, 41], [-41, 41], [41, -41], [-41, -41]]) {
+    const R = G.rod;
+    for (const [x, z] of [[R, R], [-R, R], [R, -R], [-R, -R]]) {
       at(cyl(2.5, 2.5, RW.cross - 2 - RW.deck, mats.alu, 12), x, (RW.cross - 2 + RW.deck) / 2, z, g);
       at(cyl(4.2, 4.2, 3, mats.steel, 6), x, RW.deck + 1.5, z, g); at(cyl(4.2, 4.2, 3, mats.steel, 6), x, RW.cross + 3.5, z, g);
     }
-    for (const a of [Math.PI / 4, -Math.PI / 4]) at(box(122, 4, 10, mats.alu), 0, RW.cross, 0, g).rotation.y = a;
+    for (const a of [Math.PI / 4, -Math.PI / 4]) at(box(2 * (R * Math.SQRT2 + 5), 4, 10, mats.alu), 0, RW.cross, 0, g).rotation.y = a;
     at(cyl(6.5, 6.5, 4, mats.steel, 6), 0, RW.cross + 4, 0, g);
     at(cyl(3.5, 3.5, 24, mats.steel, 16), 0, RW.tip - 14, 0, g);
     at(cyl(2.6, 2.2, 6, mats.steel, 16), 0, RW.tip, 0, g);
     // stepper driver on a perfboard carrier (u along X, v along Z), 100 µF on VMOT, JST-XH socket for the motor cable
-    const car = new THREE.Group(); car.userData.size = [20, 36]; car.position.set(-36, RW.deck + 4, -19); g.add(car); rigParts.carrier = car;
+    const car = new THREE.Group(); car.userData.size = [20, 36]; car.position.set(-36, RW.deck + 4, G.carZ); g.add(car); P.carrier = car;
     car.add(pcb(20, 36, '#245e34', 'WHEEL DRV', 41));
     for (const [u, v] of [[2.5, 2.5], [17.5, 2.5], [2.5, 33.5], [17.5, 33.5]]) at(cyl(1.7, 1.7, 4, mats.white, 10), u - 10, -2, v - 18, car);
     for (const u of [3.65, 16.35]) put(car, 'PinSocket_1x08_P2.54mm_Vertical', u, 19, 0);
     put(car, 'CP_Radial_D8.0mm_P3.50mm', 10, 32, 0);
     onBoard(box(9.9, 7, 5.75, M2('#f3efe2')), car, 7.5, 3, 1.6 + 3.5);
     onBoard(box(8.2, 0.3, 3.4, mats.black), car, 7.5, 3.3, 1.6 + 7.02);
-    const dh = new THREE.Group(); dh.position.set(0, 1.6 + 7 + 2.54, 1); car.add(dh); rigParts.drvRW = dh;
+    const dh = new THREE.Group(); dh.position.set(0, 1.6 + 7 + 2.54, 1); car.add(dh); P.drvRW = dh;
     shade(g);
-    // magnetometer pedestal under the bottom panel (outer face at Y −99.45), on the solid bar of the east side
-    const bot = new THREE.Group(); asm.add(bot); rigParts.rwBot = bot;
+    // magnetometer pedestal under the bottom face (2U panel outer face at Y −99.45), on a solid bar of the frame
+    const bot = new THREE.Group(); bot.position.set(G.padX, G.bot + 99.45, 0); asm.add(bot); P.rwBot = bot;
     at(box(5, 34, 8, mats.plate), 28, -116.45, -12, bot);
     at(box(32, 3, 24, mats.plate), 16, -134.95, -12, bot);
     for (const [x, z] of [[5, -18.4], [19, -18.4], [5, -5.6], [19, -5.6]]) at(cyl(1.6, 1.6, 4, mats.white, 10), x, -131.45, z, bot);
@@ -754,6 +768,7 @@
     const H = cubeH = new Harness(asm, 1).begin(), ro = sim.roles, hubK = ro.hub, obcK = ro.obc, hub = boards[hubK], obc = boards[obcK];
     const HS = HUB_SIG[hubK];
     const P = (k, n) => { const b = boards[k], e = ctrlPin(H, k, b, n); if (k === 'esp32') e.out = H.dir(b, 0, 0, ESP_PIN[n][0] ? 1 : -1); return e; };
+    if (satKey === 'ardusat') { cubeWiresArdusat(H, P); H.finish(); return; }
     const W = (a, b, via, c, o) => H.wire(a, b, via, c, Object.assign({ r: 0.7 }, o || {}));
     const endDown = e => e.d.y < -0.5;
     // approach point above a plug (or out from under a raised board for downward pins)
@@ -877,20 +892,208 @@
         const via = head.concat([V3(34 + o * 0.5, -70, -5 + o * 0.6), V3(35 + o * 0.5, -95, -4 + o * 0.6), V3(33, -106, -4 + o * 0.6), V3(top.x + 9, -108, top.z + 2), top]);
         W(hubK === 'uno' ? up(k) : dnT(k), e, via, c, { la: 4, lb: 4 });
       });
-      // motor cable: JST-PH on the motor → JST-XH on the carrier (A+ black, A− green, B+ red, B− blue)
-      const n2 = rigParts.nemaRW, len = CS.MOTORS[sim.P.motor].len;
-      const jp = H.pt(n2, 27.15, len - 8, 0), jd = H.dir(n2, 1, 0, 0), js = H.dir(n2, 0, 0, 1);
-      H.block(jp, jd, 10, 6, 5.2, 'jst', js);
-      const xp = H.pt(car, -2.5, 1.6 + 7, -15), xd = H.dir(car, 0, 1, 0), xs = H.dir(car, 1, 0, 0);
-      H.block(xp, xd, 9.6, 6, 4.6, 'jst', xs);
-      const ja = jp.clone().addScaledVector(jd, 6), xa = xp.clone().addScaledVector(xd, 6);
-      ['black', 'green', 'red', 'blue'].forEach((c, k) => {
-        const off = (k - 1.5) * 1.5;
-        const a = { p: ja.clone().addScaledVector(js, off), d: jd, kind: 'N' }, z = { p: xa.clone().addScaledVector(xs, off * 1.667), d: xd, kind: 'N' };
-        W(a, z, [V3(-7 + off * 0.4, 120, -39.5 + off * 0.3), V3(-24, 124 + off * 0.3, -38.5 + off * 0.4), z.p.clone().add(V3(0, 11, 0))], c, { r: 0.55, la: 4, lb: 5 });
-      });
+      motorCable(H, W);
     }
     H.finish();
+  }
+  // wheel motor cable: JST-PH on the motor → JST-XH on the carrier (A+ black, A− green, B+ red, B− blue)
+  function motorCable(H, W) {
+    const car = rigParts.carrier, oy = geo().top - 99.45;
+    const n2 = rigParts.nemaRW, len = CS.MOTORS[sim.P.motor].len;
+    const jp = H.pt(n2, 27.15, len - 8, 0), jd = H.dir(n2, 1, 0, 0), js = H.dir(n2, 0, 0, 1);
+    H.block(jp, jd, 10, 6, 5.2, 'jst', js);
+    const xp = H.pt(car, -2.5, 1.6 + 7, -15), xd = H.dir(car, 0, 1, 0), xs = H.dir(car, 1, 0, 0);
+    H.block(xp, xd, 9.6, 6, 4.6, 'jst', xs);
+    const ja = jp.clone().addScaledVector(jd, 6), xa = xp.clone().addScaledVector(xd, 6);
+    ['black', 'green', 'red', 'blue'].forEach((c, k) => {
+      const off = (k - 1.5) * 1.5;
+      const a = { p: ja.clone().addScaledVector(js, off), d: jd, kind: 'N' }, z = { p: xa.clone().addScaledVector(xs, off * 1.667), d: xd, kind: 'N' };
+      const dz = geo().carZ + 19;                                          // 0 on the 2U; on ArduSat the carrier sits clear of the yoke rod
+      W(a, z, [V3(-7 + off * 0.4, 120 + oy - off * 0.7, -39.5 + dz + off * 0.3), V3(-24, 124 + oy + off * 0.9, -38.5 + dz + off * 0.4), z.p.clone().add(V3(0, 11, 0))], c, { r: 0.55, la: 4, lb: 5 });
+    });
+  }
+
+  // ---------------- ArduSat harness. Three printed cards: power (Z −40), sensor hub (Z −16) and OBC (Z 15). Wires change
+  // bays through the gaps under (Y ≈ −42.5) and over (Y ≈ 41.5) the cards, and leave the cube through the open frames.
+  function cubeWiresArdusat(H, P) {
+    const ro = sim.roles, hubK = ro.hub, obcK = ro.obc, obc = boards[obcK], HS = HUB_SIG[hubK], uno = hubK === 'uno';
+    const W = (a, b, via, c, o) => H.wire(a, b, via, c, Object.assign({ r: 0.7 }, o || {}));
+    const down = e => e.kind === 'F' && e.d.z < -0.5;                // header under a board that stands on its card
+    // approach point of a plug: straight out of it, or out from under a raised board for downward pins
+    const near = (e, up, out) => down(e) ? e.p.clone().addScaledVector(e.d, 17).addScaledVector(e.out || V3(0, 0, 0), out == null ? 10 : out)
+      : e.p.clone().addScaledVector(e.d, PLUG_LEN[e.kind] + (up == null ? (e.kind === 'M' ? 4.5 : 5) : up));
+    const lead = e => down(e) ? 3 : 2;
+    const solder = (g, x, y, z, dx, dy, dz) => ({ p: H.pt(g, x, y, z), d: H.dir(g, dx, dy, dz), kind: 'S' });
+    const term = (g, u, v) => { const [w, d] = g.userData.size; return { p: H.pt(g, u - w / 2, 4.6, v - d / 2), d: H.dir(g, 0, 0, -1), kind: 'N' }; };
+    const pad = (g, u, v) => pinEnd(H, g, u, v, 'pad');
+    const hdr = (g, u, v) => pinEnd(H, g, u, v, 'up');
+    const pt = (p, d) => ({ p, d, kind: 'N' });
+    const YB = -42.5, YT = 41.5, DN = V3(0, -1, 0);
+    const toPin = (e, o) => Object.assign({ la: 3, lb: lead(e) }, o || {});
+    // --- power card: 2S pack, rocker switch, INA219 shunt, LM2596
+    const bat = rigParts.battery, buck = rigParts.buck, ina = rigParts.ina, sw = rigParts.sw;
+    const Ap = solder(bat, -10.6, 12, -39.6, 0, 0, -1), Am = solder(bat, -10.6, 12, 39.6, 0, 0, 1);
+    const Bp = solder(bat, 10.6, 12, 39.6, 0, 0, 1), Bm = solder(bat, 10.6, 12, -39.6, 0, 0, -1);
+    W(Am, Bp, [V3(44, 6, -26), V3(44, 22, -26)], 'red', { r: 0.9, la: 3, lb: 3 });
+    const sw1 = solder(sw, -3.2, 2.2, -2, -1, 0, 0), sw2 = solder(sw, -3.2, 2.2, 2, -1, 0, 0);
+    const vinP = term(ina, 14.33, 0.25), vinM = term(ina, 10.93, 0.25);
+    W(Ap, sw1, [V3(-43, 1.5, -27.5), V3(-42, -9, -27), V3(30, -9.5, -27), V3(34, -15, -30), V3(34.3, -21, -34.5)], 'red', { r: 0.9, la: 3, lb: 1.5 });
+    W(sw2, vinP, [V3(33.6, -27.5, -32), V3(31, -19, -27.5), V3(25.5, -10.5, -30)], 'red', { r: 0.9, la: 1.5, lb: 3 });
+    W(vinM, pad(buck, 1.4, 1.4), [V3(17, -10, -31), V3(-10, -10, -30.5), V3(-38, -10.2, -30.5), V3(-41.6, -12, -31.5)], 'red', { r: 0.9, la: 3, lb: 6 });
+    W(Bm, pad(buck, 1.4, 21.4), [V3(-43.5, 23.5, -28), V3(-44.2, 5, -30), V3(-44.4, -15, -31.5), V3(-44, -31, -32.5)], 'black', { r: 0.9, la: 3, lb: 6 });
+    // --- 5 V from the LM2596 output: under the hub card to the hub, under both cards to the OBC
+    const o5 = pad(buck, 46.5, 1.4), g5 = pad(buck, 46.5, 21.4), o5b = pad(buck, 46.5, 3.6), g5b = pad(buck, 46.5, 19.2);
+    const hub5 = P(hubK, HS.V5), hubG = P(hubK, HS.G5);
+    const obc5 = obcK === 'rpi' ? P('rpi', 'V5') : P('esp32', 'V5'), obcG = obcK === 'rpi' ? P('rpi', 'GND') : P('esp32', 'GND_T');
+    const outOf = (e, k) => [e.p.clone().add(V3(0, 0, 7)), V3(6 + k * 1.6, e.p.y < -25 ? -38 : -21, -25.5), V3(7.5 + k * 1.6, -39.5, -24), V3(8.5 + k * 1.6, YB, -16)];
+    const intoHub = (e, k) => uno ? [V3(11 + k * 1.6, -40, -9), V3(11.5 + k * 1.6, -30, 2), V3(e.p.x + 1.5, -21.5, 11.4), near(e)]
+      : [V3(-12 - (1 - k) * 1.6, -44, -9), V3(-35 - (1 - k) * 1.5, -36, -9), V3(-36.5 - (1 - k) * 1.5, 24, -11), near(e)];
+    W(o5, hub5, outOf(o5, 0).concat(intoHub(hub5, 0)), 'red', toPin(hub5, { r: 0.8, la: 4 }));
+    W(g5, hubG, outOf(g5, 1).concat(intoHub(hubG, 1)), 'black', toPin(hubG, { r: 0.8, la: 4 }));
+    const intoObc = (e, k) => obcK === 'rpi' ? [V3(12 + k * 1.6, -44, 0), V3(14 + k * 1.6, YB, 15), V3(e.p.x + 1, -38, 28), V3(e.p.x + 0.5, -26, 41), near(e)]
+      : [V3(12 + k * 1.6, -44, 0), V3(14 + k * 1.6, YB, 15), V3(e.p.x, -30, 18.8), near(e)];
+    W(o5b, obc5, outOf(o5b, 3).concat(intoObc(obc5, 3)), 'red', toPin(obc5, { r: 0.8, la: 4 }));
+    W(g5b, obcG, outOf(g5b, 2).concat(intoObc(obcG, 2)), 'black', toPin(obcG, { r: 0.8, la: 4 }));
+    // --- I²C: hub → heat-shrunk splice low on the left of the hub bay → MPU-6050, INA219, HMC5883L (and AS5600)
+    const sp = V3(-30, -32, -4);
+    H.cyl(sp.clone().add(V3(0, -8, 0)), Y_UP, 3.4, 3.4, 16, 'sleeve', 14);
+    const sTop = (k, z) => pt(sp.clone().add(V3((k - 1.5) * 1.3, 8, z)), Y_UP);
+    const sBot = (k, z) => pt(sp.clone().add(V3((k - 1.5) * 1.3, -8, z)), DN);
+    const LOOM = [['VCC', 'red'], ['GND', 'black'], ['SDA', 'blue'], ['SCL', 'yellow']];
+    const LA = -11.4, LB = -13.7;                                  // wiring layers under a raised board (card face at Z −15)
+    // a row-1 pin of the ESP32 hub: drop to layer z, out to track y; returns the via start and the pin end
+    const fan = (e, z, y) => [V3(e.p.x, e.p.y - 1.6, z), V3(e.p.x, y, z)];
+    LOOM.forEach(([n, c], k) => {
+      const e = P(hubK, HS[n]), o = (k - 1.5) * 1.3, lo = [V3(-33 + o, -44.5, -6), V3(sp.x + o, -43.5, -5.3)];
+      let via;
+      if (uno && n === 'VCC') via = [near(e), V3(-2, -18.6, 12.2), V3(-14, -21.5, 10.5), V3(-23, -28, 2), V3(-24, -42, -3)].concat(lo);
+      else if (uno) via = [near(e), V3(e.p.x - 2, 32.4, 11.9), V3(-41 - k * 1.5, 32.6, 10.8), V3(-41 - k * 1.5, 10, 10.6), V3(-40 - k * 1.5, -30, 7)].concat(lo);
+      if (uno) { W(e, sBot(k, -1.3), via, c, { la: lead(e), lb: 2 }); return; }
+      // ESP32 hub: GND / SDA / SCL turn left on layer B (rightmost pin lowest track, turning down first), into the splice's top;
+      // 3V3 comes off the top row, over the board and down its left end
+      if (n === 'VCC') via = [V3(e.p.x, e.p.y + 5, -11), V3(e.p.x, 26.2, -3), V3(19, 25.6, 3), V3(-22, 25.6, 3), V3(-29.5, 20, 1), V3(-31.5, 0, -4), V3(sp.x + o, -17.5, -1.3)];
+      else { const j = k - 1, ty = -12.8 - j * 1.6, tx = -24.5 + j * 1.5; via = fan(e, LB, ty).concat([V3(tx, ty, LB), V3(tx, -18, -8), V3(sp.x + o, -18.5, -1.3)]); }
+      W(e, sTop(k, -1.3), via, c, { la: n === 'VCC' ? 3 : 0.5, lb: 2 });
+    });
+    const imu = rigParts.imu, mag = rigParts.mag;
+    const dn = (g, u, v) => pinEnd(H, g, u, v, 'down');
+    [[dn(imu, 1.28, 1.27), 'red'], [dn(imu, 1.28, 3.81), 'black'], [dn(imu, 1.28, 8.89), 'blue'], [dn(imu, 1.28, 6.35), 'yellow']].forEach(([e, c], k) => {
+      const q = e.p.clone().addScaledVector(e.d, 17), r = [0, 1, 3, 2][k];      // rank by pin height: VCC top … SDA bottom
+      if (uno) W(sTop(r, -1.3), e, [V3(-27 + (r - 1.5) * 1.3, -21.3, -4 - r * 1.4), V3(-20, q.y, LB), V3(q.x - 4, q.y, q.z)], c, { la: 3, lb: 3 });
+      else W(sBot(r, -2.6), e, [V3(-26 + (r - 1.5) * 1.3, -44, -9), V3(-18 + r * 1.5, -34, LB), V3(-18 + r * 1.5, q.y - 2, LB), V3(q.x - 4, q.y, q.z)], c, { la: 3, lb: 3 });
+    });
+    [[pad(ina, 6.41, 17.78), 'red'], [pad(ina, 8.94, 17.78), 'black'], [pad(ina, 14.03, 17.78), 'blue'], [pad(ina, 11.47, 17.78), 'yellow']].forEach(([e, c], k) => {
+      const r = [0, 1, 3, 2][k], o = (r - 1.5) * 1.4;
+      W(sBot(r, 0), e, [V3(-25, -44.8 - o * 0.3, -6 + o), V3(-11, YB - 0.8 - o * 0.3, -16 + o * 0.2), V3(-1 + o, -41.5, -27), V3(e.p.x, -38, -32.5)], c, { la: 3, lb: 3 });
+    });
+    const magPins = [[hdr(mag, 15.24, 16.65), 'red'], [hdr(mag, 12.68, 16.65), 'black'], [hdr(mag, 7.61, 16.65), 'blue'], [hdr(mag, 5.10, 16.65), 'yellow']];
+    // up the left side of the hub bay (shared by the AS5600 and the bridle magnetometer)
+    const leftUp = o => [V3(-33.5, -21, 2.5 + o), V3(-43.6, -21.5, 4 + o), V3(-44.3, 10, 4.5 + o), V3(-43.6, 31, 5 + o)];
+    if (!sim.rw) magPins.forEach(([e, c], k) => {          // HMC5883L on the bridle: over the hub card, up through the top frame
+      const o = (k - 1.5) * 1.3, top = e.p.clone().addScaledVector(e.d, 14);
+      W(sTop(k, 1.3), e, leftUp(o).concat([V3(-38, YT + 1, -4 + o), V3(-28 + o, YT + 1.5, -24), V3(-22.5 + o * 0.4, 50, top.z - 1), V3(-21.5, 68, top.z), V3(-17.5, top.y + 4, top.z)]), c, { la: 3, lb: 3 });
+    });
+    // --- photodiodes: two leads down each panel's outer face, under the bottom frame, up into the hub bay
+    const gsp = V3(29, -32, -4), gHub = P(hubK, HS.GS);
+    H.cyl(gsp.clone().add(V3(0, -6, 0)), Y_UP, 2.8, 2.8, 12, 'sleeve', 12);
+    const gBot = (i, z) => pt(gsp.clone().add(V3((i - 1.5) * 1.2, -6, z)), DN);
+    W(pt(gsp.clone().add(V3(0, 6, 0)), Y_UP), gHub, uno ? [V3(27, -22, 6), V3(gHub.p.x + 1.5, -21.3, 11.4), near(gHub)] : [V3(28, -20, -8), V3(24, -12, LA), V3(gHub.p.x, -7.5, LA)], 'black', { la: 3, lb: uno ? lead(gHub) : 1.9 });
+    [[1, 0], [-1, 0], [0, -1], [0, 1]].forEach(([fx, fz], i) => {
+      const e = P(hubK, HS.SUN[i]), n = V3(fx, 0, fz), t = V3(-fz, 0, fx);
+      const edge = V3(50.6 * fx, -34.5, 50.6 * fz).addScaledVector(n, 0.9);
+      const zl = fx ? 4 * fx : 0;                                    // ±X pairs run under the cube on their own Z lanes
+      const via = o => [edge.clone().addScaledVector(t, o).add(V3(0, -9, 0)).addScaledVector(n, 1.2), V3(51.8 * fx, -51, 51.8 * fz).addScaledVector(t, o),
+        V3(40 * fx, -52.3, 40 * fz + zl).addScaledVector(t, o), (uno ? V3(16 * fx + (fz ? 8 + i : 0), -51.5, 16 * fz + zl) : V3(fx ? 34 + 2 * fx : 30 + i, -51.5, fz ? 14 * fz : zl)).addScaledVector(t, o)];
+      const a = { p: edge.clone().addScaledVector(t, -1.5), d: DN, kind: 'S' }, g = { p: edge.clone().addScaledVector(t, 1.5), d: DN, kind: 'S' };
+      const lane = [39.7, 41, 37.1, 38.4][i], track = [32.6, 34, 29.8, 31.2][i];   // IO32, IO33, IO34, IO35
+      const up = uno ? [V3(13 + i * 1.6, -44, -2 + fz * 3), V3(e.p.x + 2, -30, 6), V3(e.p.x + 1.5, -21.2, 11.4), near(e)]
+        : [V3(lane - 4, -45, -8), V3(lane, -30, LB), V3(lane, track - 1.5, LB), V3(e.p.x + 2, track, LB), V3(e.p.x, 23, -13.2)];
+      W(a, e, via(-1.5).concat(up), 'white', { la: 3, lb: uno ? lead(e) : 3 });
+      W(g, gBot(i, -1), via(1.5).concat([V3(gsp.x + (i - 1.5) * 1.2, -48, -2), V3(gsp.x + (i - 1.5) * 1.2, -43.5, -1)]), 'black', { la: 3, lb: 2 });
+    });
+    // --- DS18B20 in the groove between the cells: out over the holder's end wall, down the +X end, under the hub card
+    const ds = rigParts.ds, dsE = x => solder(ds, x, 0.3, 0.54, 0, -1, 0), dq = P(hubK, HS.DS);
+    const dsRun = y => { const f = (y - 14) / 1.27; return [V3(34, y, -20.3), V3(38.5, y, -18.6), V3(42.3, y - 1, -20.5), V3(43, 2, -21.5 + f * 1.45), V3(42.6, -10.5, -21.5 + f * 1.45),
+      V3(41, -28, -21 + f * 1.45), V3(40 + f * 1.45, -40, -19.5), V3(39 + f * 1.45, YB, -16), V3(36 + f * 1.45, -43, -9)]; };
+    W(dsE(-1.27), gBot(1.5, 1.4), dsRun(12.73).concat([V3(32, -46.3, -5), V3(gsp.x + 2, -46, -1), V3(gsp.x, -43.5, 1.4)]), 'black', { la: 3, lb: 2 });
+    W(dsE(1.27), sBot(1.5, 2.7), dsRun(15.27).concat([V3(30, -42, -7.5), V3(10, -42.6, -6.5), V3(-22, -45.3, -3), V3(sp.x, -43.5, -1.3)]), 'red', { la: 3, lb: 2 });
+    W(dsE(0), dq, dsRun(14).concat(uno ? [V3(42, -20, -3), V3(42, 22, -1), V3(37, 34.6, 12.4), V3(dq.p.x + 1.5, 34.4, 12.6), near(dq)]
+      : [V3(38.5, -20, -6), V3(37, 18, 2), V3(30, 23.3, 3), V3(-26, 23.3, 3), V3(-28, 0, -2), V3(-21, -7.4, LA), V3(dq.p.x - 1.7, -6.8, -12)]), 'yellow', { la: 3, lb: uno ? lead(dq) : 2.6 });
+    // --- hub ↔ OBC over UART (no room for a USB plug inside 1U). A 5 V Uno TX goes through a 1 kΩ / 2 kΩ divider,
+    // soldered inline under heat-shrink, with its ground leg on the receiving board.
+    const divider = (txA, rx, gnd, a0, dir, viaIn, viaOut, viaG, c) => {
+      const len = 13, b0 = a0.clone().addScaledVector(dir, len);
+      H.cyl(a0, dir, 2.1, 2.1, len, 'sleeve', 12);
+      W(txA, pt(a0.clone().addScaledVector(dir, 0.5), dir.clone().negate()), viaIn, c, { la: lead(txA), lb: 3 });
+      W(pt(b0.clone().addScaledVector(dir, -0.5).add(V3(0, 0, -0.6)), dir), rx, viaOut, c, { la: 3, lb: lead(rx) });
+      W(pt(b0.clone().addScaledVector(dir, -0.5).add(V3(0, 0, 0.8)), dir), gnd, viaG, 'black', { la: 3, lb: lead(gnd) });
+    };
+    if (obcK === 'rpi') {
+      const RX = P('rpi', 'RXD'), TX = P('rpi', 'TXD'), G9 = P('rpi', 'GND9');
+      const upPi = (e, x) => [V3(x, -38, 30), V3(e.p.x + 1.2, -26.5, 41.5), near(e)];
+      if (uno) {
+        const d1 = P('uno', 'D1'), d0 = P('uno', 'D0');
+        const right = (e, k) => [near(e), V3(e.p.x + 0.5, 35.5 - k * 1.5, 11.6), V3(39.4 - k * 1.4, 35.2 - k * 1.5, 10.5), V3(40.9 - k * 1.4, 0, 8), V3(40.4 - k * 1.4, -36, 5), V3(38.4 - k * 1.4, YB, 15)];
+        divider(d1, RX, G9, V3(20, -41, 31), Y_UP, right(d1, 0).concat([V3(30, -44.6, 24), V3(23, -45, 29)]), [V3(20.5, -24, 35), V3(RX.p.x + 1, -24.5, 41.5), near(RX)],
+          [V3(21, -24.5, 36.5), V3(G9.p.x + 1.5, -23.5, 43), near(G9)], 'green');
+        W(TX, d0, [near(TX), V3(TX.p.x + 1.5, -26.5, 42), V3(33, -38, 33)].concat(right(d0, 1).reverse()), 'orange', { la: lead(TX), lb: lead(d0) });
+      } else {
+        const t2 = P('esp32', 'IO17'), r2 = P('esp32', 'IO16');
+        // IO16 / IO17 drop to layer A, step right of the MPU-6050's plugs, run down under it and under the OBC card
+        const low = (e, k) => [V3(e.p.x, e.p.y - 1.6, LA), V3(1.2 + k * 1.4, -10.4 + k * 0.6, LA), V3(1.2 + k * 1.4, -38, LA), V3(6 + k * 1.4, -44, -6), V3(9.5 + k * 1.4, YB, 15)];
+        W(t2, RX, low(t2, 1).concat([V3(20, -38, 28), V3(RX.p.x + 1.2, -26.5, 41.5), near(RX)]), 'green', { la: 0.5, lb: lead(RX) });
+        W(TX, r2, [near(TX), V3(TX.p.x + 1.2, -26.5, 41.5), V3(21.4, -38, 32)].concat(low(r2, 0).reverse()), 'orange', { la: lead(TX), lb: 0.5 });
+      }
+    } else {                                              // Uno hub → ESP32 OBC, over the top of the OBC card
+      const d1 = P('uno', 'D1'), d0 = P('uno', 'D0'), r2 = P('esp32', 'IO16'), t2 = P('esp32', 'IO17'), eg = P('esp32', 'GND');
+      const over = (e, k) => [near(e), V3(e.p.x - 1, 35.5, 11.4), V3(24 - k * 1.5, YT, 13), V3(20 - k * 1.5, YT, 17.5)];
+      divider(d1, r2, eg, V3(17, 36, 24), V3(-1, 0, 0), over(d1, 0), [V3(1.5, 35, 22.5), V3(r2.p.x + 1, 31.5, 19.5), near(r2)], [V3(1.5, 37, 25), V3(eg.p.x + 1.5, 33, 22), near(eg)], 'green');
+      W(t2, d0, [near(t2), V3(t2.p.x + 1, 32, 19), V3(10, 38.5, 18)].concat(over(d0, 1).reverse()), 'orange', { la: lead(t2), lb: lead(d0) });
+    }
+    // --- Pi camera: FFC from the camera's top edge, over the Pi into its CSI socket
+    if (obcK === 'rpi') {
+      const cam = rigParts.piCam, p0 = H.pt(cam, 0, -1.3, 13.4), d0 = H.dir(cam, 0, 0, 1), w0 = H.dir(cam, 1, 0, 0);
+      const csi = H.pt(obc, 47.4 - 42.5, 7.2, 45.2 - 28), w1 = H.dir(obc, 0, 0, 1), cd = H.dir(obc, 0, 1, 0);
+      const pts = [p0, p0.clone().addScaledVector(d0, 3), V3(p0.x - 2, p0.y + 6, p0.z + 3), V3(28, 28, 41.5), V3(8, 25, 42.5), csi.clone().addScaledVector(cd, 15).add(V3(2, 0, 0)), csi.clone().addScaledVector(cd, 9), csi];
+      H.ribbon(pts, w0, w1, 16, 'ffc');
+      H.block(p0, d0, 16, 9, 0.5, 'stiff', w0); H.block(csi.clone().addScaledVector(cd, 9), cd.clone().negate(), 16, 9, 0.5, 'stiff', w1);
+    }
+    // --- reaction wheel: six wires up through the top frame and the deck slot to the carrier; encoder; magnetometer pedestal
+    if (sim.rw) {
+      const car = rigParts.carrier, stepK = obcK === 'esp32' ? 'esp32' : hubK;
+      const RS = stepK === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33' };
+      const slot = (k, y) => V3(-17.75, y, -1.8 - k * 1.55);
+      const cpad = k => ({ p: H.pt(car, 7, 0, 14 - k * 2.54), d: H.dir(car, 0, -1, 0), kind: 'S' });
+      const upper = k => { const c = cpad(k).p; return [slot(k, 39.5).add(V3(-5, 0, 0)), slot(k, 44), slot(k, 50.5), V3(-21.5, 53.6, (slot(k, 0).z + c.z) / 2), V3(c.x + 3, 54, c.z)]; };
+      const vm = pad(buck, 1.4, 3.6), vg = pad(buck, 1.4, 19.2);     // second wires on the LM2596 input pads
+      [[vm, 'red', 0], [vg, 'black', 1]].forEach(([e, c, k]) => W(e, cpad(k), [e.p.clone().add(V3(0, 0, 6)), V3(-44.6 - k * 0.2, e.p.y + 2, -25),
+        V3(-45.3, 0, -21.6 + k * 1.7), V3(-45.2, 30, -21 + k * 1.7), V3(-43.5, YT, -19 + k * 1.7), V3(-31 + k * 1.5, YT + 1, -10 + k)].concat(upper(k)), c, { r: 0.8, la: 3, lb: 1.8 }));
+      [['STEP', 'yellow'], ['DIR', 'green'], ['EN', 'gray'], ['VDD', 'orange']].forEach(([n, c], i) => {
+        const k = i + 2, tap = n === 'VDD' && stepK === 'esp32' && hubK === 'esp32';   // the hub's 3V3 pin already feeds the I²C loom
+        const a = tap ? sTop(1.5, 2.6) : P(stepK, RS[n]);
+        let via;
+        if (tap) via = leftUp(4.6).concat([V3(-38, 38, 8), V3(-26, YT, 0)]);
+        else if (stepK === 'uno' && n === 'VDD') via = [near(a), V3(-8, -18.4, 12.6), V3(-22, -19, 12), V3(-45.3, -19.5, 8.5), V3(-45.4, 10, 8), V3(-44, 32, 8), V3(-36, 38.5, 4)];
+        else if (stepK === 'uno') via = [near(a), V3(a.p.x, 35.6, 10.4), V3(a.p.x - 3, 39.5 + i * 1.4, 2.5), V3(-10, YT + i * 0.3, -1 - i)];
+        else if (stepK === obcK) via = [near(a), V3(a.p.x, 35, 18.8), V3(-12 - i * 1.5, YT, 16), V3(-16 - i * 1.5, YT, 4)];
+        else if (n === 'EN') via = fan(a, LB, -9.6).concat([V3(32.5, -9.6, LB), V3(32.5, -6, LA), V3(32.5, 30, LA), V3(32, 36, -3), V3(20, 39, 0), V3(-10, YT, -2)]);
+        else { const ty = -9.6 - i * 1.6, tx = -27.5 - i * 1.5; via = fan(a, LB, ty).concat([V3(tx, ty, LB), V3(tx, 30, -12.5), V3(-26 + i * 1.5, YT, -6)]); }
+        W(a, cpad(k), via.concat(upper(k)), c, { la: tap ? 3 : lead(a), lb: 1.8 });
+      });
+      H.tie(V3(-17.75, 45, -5.7), Y_UP, 5.2);
+      // encoder: header down through the deck hole; its wires turn under the top frame and run down the left side
+      const enc = rigParts.encRW, eP = i => pinEnd(H, enc, [6.35, 8.89, 11.43, 13.97, 16.51, 19.05][i], 15.22, 'down');
+      [[eP(0), 'red'], [eP(2), 'black'], [eP(4), 'blue'], [eP(3), 'yellow']].forEach(([e, c], k) => {
+        const r = [0, 1, 3, 2][k], b = e.p.clone().addScaledVector(e.d, 14), z = b.z - 1.5 * r;     // VIN nearest … SDA farthest
+        W(sTop(3 - r, 1.3), e, leftUp(z - 5.6).concat([V3(-38, 34.4, z), V3(b.x - 2.5, 34.4, z)]), c, { la: 3, lb: 0.8 });
+      });
+      // magnetometer on the pedestal: out through the bottom frame
+      magPins.forEach(([e, c], k) => {
+        const o = (k - 1.5) * 1.4, top = e.p.clone().addScaledVector(e.d, 14);
+        W(sBot(k, 1.3), e, [V3(-26, -45, 1.5 + o * 0.8), V3(-15, -50, 1.5 + o), V3(-6, -56, top.z * 0.4 + o * 0.3), V3(16, -56.5, top.z), V3(top.x - 2.5, top.y + 6, top.z)], c, { la: 3, lb: 3 });
+      });
+      motorCable(H, W);
+    }
   }
 
   // ---------------- room, floor, compass rose
@@ -1017,6 +1220,7 @@
   // show the parts of the chosen way of turning the CubeSat
   function applyMethod3D() {
     if (!has3D) return;
+    if (satKey !== sim.P.sat) { useSat(sim.P.sat); rebuildMotor(); }
     const rw = sim.rw;
     rigParts.sdHead.visible = !rw; rigParts.rwHook.visible = rw;
     rigParts.sdTop.visible = !rw; rigParts.rwTop.visible = rw;
@@ -1024,7 +1228,7 @@
     rigParts.psu.visible = !rw; if (rigParts.bbCap) rigParts.bbCap.visible = !rw;
     rigParts.rwBot.visible = rw;
     // magnetometer: on the bridle arm, or on its pedestal under the cube, far from the wheel motor's magnet
-    if (rw) rigParts.mag.position.set(12, -129.45, -12); else rigParts.mag.position.set(-7.2, 107.45, -32);
+    rigParts.mag.position.set(...satParts[satKey].magPos[rw ? 'rw' : 'sd']);
     rigVis(); updateGeometry(); rebuildDriver();
   }
   function rigVis() {
@@ -1056,7 +1260,8 @@
   // ---------------- the CubeSat: real STL parts + components
   function buildCube() {
     cube = new THREE.Group(); scene.add(cube);
-    asm = new THREE.Group(); asm.rotation.y = Math.PI / 2; asm.scale.setScalar(0.001); cube.add(asm);
+    asm = new THREE.Group(); asm.rotation.y = Math.PI / 2; asm.scale.setScalar(0.001); cube.add(asm); asms['2u'] = asm;
+    const P2 = satParts['2u'] = { slots: {} };
     const md = window.CUBESAT_MODEL;
     if (md && md.data) {
       const raw = atob(md.data), bin = new Uint8Array(raw.length);
@@ -1089,42 +1294,126 @@
       at(cyl(2.6, 2.6, 12, mats.steel, 6), x, 11.6, z, asm);
       at(cyl(2.6, 2.6, 25, mats.steel, 6), x, -78.9, z, asm);
     }
-    slots.upper = at(new THREE.Group(), 0, 20.6, 0, asm); slots.upper.rotation.y = Math.PI / 2;      // on the adaptor plates
-    slots.lower = at(new THREE.Group(), 0, -63.45, 0, asm); slots.lower.rotation.y = Math.PI / 2;
-    const imu = at(buildGy521(), 18, 6.6, 18, asm); rigParts.imu = imu;
+    P2.slots.upper = at(new THREE.Group(), 0, 20.6, 0, asm); P2.slots.upper.rotation.y = Math.PI / 2;      // on the adaptor plates
+    P2.slots.lower = at(new THREE.Group(), 0, -63.45, 0, asm); P2.slots.lower.rotation.y = Math.PI / 2;
+    P2.imu = at(buildGy521(), 18, 6.6, 18, asm);
     // HMC5883L outside, on nylon spacers on the bridle arm, away from the motor and battery wiring; X arrow to the camera face
-    const mag = at(buildHmc(), -7.2, 107.45, -32, asm); mag.rotation.y = -Math.PI / 2; rigParts.mag = mag;
-    const sdTop = new THREE.Group(); asm.add(sdTop); rigParts.sdTop = sdTop;
+    P2.mag = at(buildHmc(), -7.2, 107.45, -32, asm); P2.mag.rotation.y = -Math.PI / 2;
+    const sdTop = P2.sdTop = new THREE.Group(); asm.add(sdTop);
     for (const z of [-38.6, -25.4]) at(cyl(2.0, 2.0, 5, mats.white, 12), 0, 104.95, z, sdTop);
-    buildWheelTop(asm);
+    buildWheelTop(asm, SAT_GEO['2u'], P2);
     const faces = [[1, 0], [-1, 0], [0, -1], [0, 1]];   // front(+X), back, left(−Z), right(+Z)
-    sunFaces = faces.map(([x, z]) => {
+    P2.sunFaces = faces.map(([x, z]) => {
       const s = buildSun();
       s.position.set(x * 50.6, 0.5, z * 50.6);
       s.rotation.z = x ? -x * Math.PI / 2 : 0; s.rotation.x = z ? z * Math.PI / 2 : 0;
       asm.add(s); return s;
     });
-    rigParts.battery = at(buildBattery(), 0, -91.45, 0, asm);
-    rigParts.buck = at(buildBuck(), -33, -91.45, 0, asm); rigParts.buck.rotation.y = Math.PI / 2;
-    rigParts.ina = at(buildIna(), 33, -91.45, 14, asm); rigParts.ina.rotation.y = Math.PI / 2;
-    const sw = at(new THREE.Group(), 36, -91.45, -30, asm); rigParts.sw = sw;                   // battery switch (rocker)
-    at(box(6.4, 7, 11, mats.black), 0, 3.5, 0, sw); const rk = at(box(4.6, 1.6, 8, mats.red), 0, 7.6, 0, sw); rk.rotation.x = 0.18;
-    rigParts.ds = at(buildDs(), 0, -74.2, -18, asm); rigParts.ds.rotation.x = -Math.PI / 2;        // DS18B20 taped between the cells
-    const cam = at(buildPiCam(), 40.4, 73, 0, asm); cam.rotation.z = -Math.PI / 2; rigParts.piCam = cam;
+    P2.battery = at(buildBattery(), 0, -91.45, 0, asm);
+    P2.buck = at(buildBuck(), -33, -91.45, 0, asm); P2.buck.rotation.y = Math.PI / 2;
+    P2.ina = at(buildIna(), 33, -91.45, 14, asm); P2.ina.rotation.y = Math.PI / 2;
+    P2.sw = at(buildSwitch(), 36, -91.45, -30, asm);                                             // battery switch (rocker)
+    P2.ds = at(buildDs(), 0, -74.2, -18, asm); P2.ds.rotation.x = -Math.PI / 2;                     // DS18B20 taped between the cells
+    P2.piCam = at(buildPiCam(), 40.4, 73, 0, asm); P2.piCam.rotation.z = -Math.PI / 2;
+    P2.camView = [0, 0.073, -0.052];
+    P2.magPos = { sd: [-7.2, 107.45, -32], rw: [12, -129.45, -12] };
     // bridle plate and swaged wire stud on top (sling method)
-    const sdT = rigParts.sdTop;
+    const sdT = sdTop;
     at(box(100, 3, 12, mats.alu), 0, 100.95, 0, sdT); at(box(12, 3, 100, mats.alu), 0, 100.95, 0, sdT);
     at(cyl(6.5, 6.5, 4, mats.steel, 6), 0, 104.5, 0, sdT);
     at(cyl(3.5, 3.5, 24, mats.steel, 16), 0, 114.5, 0, sdT);
     at(cyl(2.6, 2.2, 6, mats.steel, 16), 0, 128.5, 0, sdT);
     shade(asm, true, false);
+    buildArdusat();
     // Pi camera view, mounted with the camera board, looking out of the +X face (cube −Z)
     piCam = new THREE.PerspectiveCamera(48.8, 4 / 3, 0.02, 12); piCam.position.set(0, 0.073, -0.052); cube.add(piCam);
     boards = { uno: buildUno(), esp32: buildEsp32(), rpi: buildRpi() };
   }
+  function buildSwitch() {
+    const sw = new THREE.Group();
+    at(box(6.4, 7, 11, mats.black), 0, 3.5, 0, sw); const rk = at(box(4.6, 1.6, 8, mats.red), 0, 7.6, 0, sw); rk.rotation.x = 0.18;
+    return sw;
+  }
+  // ---------------- ArduSat 1U: thing:27300 by MAKERFAM (CC BY-SA). Frame, rails, tie rods and solar panels from the model;
+  // inside, our boards on three vertical cards the way the real ArduSat stacked its boards: power, sensor hub, OBC
+  function buildArdusat() {
+    const A = new THREE.Group(); A.rotation.y = Math.PI / 2; A.scale.setScalar(0.001); A.visible = false; cube.add(A); asms.ardusat = A;
+    const P = satParts.ardusat = { slots: {} }, G = SAT_GEO.ardusat;
+    const md = window.ARDUSAT_MODEL, geos = {};
+    if (md && md.data) {
+      const raw = atob(md.data), bin = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+      for (const p of md.parts) {
+        const v = new Int16Array(bin.buffer, p.vOff, p.vCount * 3), pos = new Float32Array(v.length);
+        for (let i = 0; i < v.length; i++) pos[i] = v[i] * md.unit;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin.buffer, p.iOff, p.iCount).slice(), 1));
+        g.computeBoundingSphere(); geos[p.name] = g;
+      }
+      const mesh = (name, mat, rotY) => { const m = new THREE.Mesh(geos[name], mat); m.rotation.y = rotY || 0; A.add(m); return m; };
+      mesh('plateTop', mats.frameA); mesh('plateBot', mats.frameA);
+      for (let k = 0; k < 4; k++) { mesh('rail', mats.frameA, k * Math.PI / 2); mesh(k ? 'panel' : 'panelCam', mats.solar, k * Math.PI / 2); }
+      for (const [x, z] of [[40.6, 42.76], [-39.39, 42.76], [-36.88, -42.9], [36.78, -42.9]]) at(mesh('rod', mats.frameA), x, 0, z);
+    }
+    // camera window: black bezel round the hole cut in the +X panel
+    for (const y of [8 - 6.2, 8 + 6.2]) at(box(0.8, 1.4, 13.8, mats.black), 50.9, y, 34, A);
+    for (const z of [34 - 6.2, 34 + 6.2]) at(box(0.8, 11, 1.4, mats.black), 50.9, 8, z, A);
+    // three printed cards held by guides glued to the ±X panels
+    const card = z => { at(box(92, 74, 2, mats.pla), 0, 0, z, A).userData.card = true; for (const x of [-47.1, 47.1]) at(box(2.2, 74, 6, mats.pla), x, 0, z, A).userData.card = true; };
+    card(-40); card(-16); card(15);
+    const onCard = (obj, x, y, zFace, lift) => { obj.rotation.x = Math.PI / 2; obj.position.set(x, y, zFace + (lift || 0)); A.add(obj); return obj; };
+    // power card: 2S pack, LM2596, INA219 and the rocker switch; DS18B20 taped between the cells
+    P.battery = buildBattery(); P.battery.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(0, 1, 0), V3(0, 0, 1), V3(1, 0, 0)));
+    P.battery.position.set(0, 14, -39); A.add(P.battery);
+    P.ds = at(buildDs(), 0, 17.25, 28, P.battery); P.ds.rotation.x = -Math.PI / 2;      // in the groove, leads towards the +X end
+    P.buck = onCard(buildBuck(), -19, -24, -39);
+    P.ina = onCard(buildIna(true), 20.5, -24, -39);
+    P.sw = onCard(buildSwitch(), 39.5, -25, -39);
+    // sensor hub card and OBC card: the boards go in these slots
+    P.slots.lower = at(new THREE.Group(), 0, 7, -15, A); P.slots.lower.rotation.x = Math.PI / 2;
+    P.slots.upper = at(new THREE.Group(), 0, 6, 16, A);
+    P.slots.upper.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(-1, 0, 0), V3(0, 0, 1), V3(0, 1, 0)));
+    P.imu = onCard(buildGy521(), 0, -30, -15, 22);
+    // Pi camera behind the window, lens out of the +X face, FFC socket towards the OBC card
+    P.piCam = buildPiCam(); P.piCam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V3(0, 0, 1), V3(1, 0, 0), V3(0, 1, 0)));   // FFC out of its +Y edge
+    P.piCam.position.set(43, 8, 34); A.add(P.piCam);                        // lens through the panel window
+    P.camView = [0.034, 0.008, -0.0512];
+    // photodiodes low on each solar panel; their leads run down and under the bottom plate
+    const faces = [[1, 0], [-1, 0], [0, -1], [0, 1]];
+    P.sunFaces = faces.map(([x, z]) => {
+      const s = buildSun(); s.position.set(x * 50.6, -28, z * 50.6);
+      s.rotation.z = x ? -x * Math.PI / 2 : 0; s.rotation.x = z ? z * Math.PI / 2 : 0; A.add(s); return s;
+    });
+    // HMC5883L: on the bridle (sling method) or on the pedestal under the cube (reaction wheel)
+    P.mag = at(buildHmc(), 0, 0, 0, A); P.mag.rotation.y = -Math.PI / 2;
+    const off = G.top - 99.45;
+    P.magPos = { sd: [-7.2, 107.45 + off, -32], rw: [12 + G.padX, -129.45 + (G.bot + 99.45), -12] };
+    const sdTop = P.sdTop = new THREE.Group(); sdTop.position.y = off; A.add(sdTop);
+    for (const z of [-38.6, -25.4]) at(cyl(2.0, 2.0, 5, mats.white, 12), 0, 104.95, z, sdTop);
+    at(box(100, 3, 12, mats.alu), 0, 100.95, 0, sdTop); at(box(12, 3, 100, mats.alu), 0, 100.95, 0, sdTop);
+    at(cyl(6.5, 6.5, 4, mats.steel, 6), 0, 104.5, 0, sdTop);
+    at(cyl(3.5, 3.5, 24, mats.steel, 16), 0, 114.5, 0, sdTop);
+    at(cyl(2.6, 2.2, 6, mats.steel, 16), 0, 128.5, 0, sdTop);
+    buildWheelTop(A, G, P);
+    shade(A, true, false);
+  }
+  // show one satellite: its parts become rigParts / slots / sunFaces for the rest of the page
+  function useSat(key) {
+    satKey = key;
+    for (const k in asms) asms[k].visible = k === key;
+    asm = asms[key];
+    const P = satParts[key];
+    for (const k of ['imu', 'mag', 'sdTop', 'rwTop', 'rwBot', 'encRW', 'rwRear', 'wheelMount', 'flywheel', 'carrier', 'drvRW',
+      'battery', 'buck', 'ina', 'sw', 'ds', 'piCam']) rigParts[k] = P[k];
+    slots.upper = P.slots.upper; slots.lower = P.slots.lower; sunFaces = P.sunFaces;
+    if (piCam) piCam.position.set(...P.camView);
+    motorKey = null;
+  }
   function placeBoards() {
     const ro = sim.roles;
-    for (const k in boards) { const b = boards[k]; if (b.parent) b.parent.remove(b); b.position.set(0, b.userData.lift || 0, 0); b.rotation.set(0, 0, 0); }
+    const lmax = geo().liftMax || 99;                                            // ArduSat's cards sit closer together
+    for (const k in boards) { const b = boards[k]; if (b.parent) b.parent.remove(b); b.position.set(0, Math.min(b.userData.lift || 0, lmax), 0); b.rotation.set(0, 0, 0); }
     slots.top.add(boards[ro.top]); if (ro.top === 'esp32') boards.esp32.rotation.y = Math.PI;
     rigVis();
     slots.upper.add(boards[ro.obc]);
@@ -1133,7 +1422,7 @@
     wiresReady = true; rebuildWires();
   }
 
-  const attachY = () => sim.rw ? RW.tip / 1000 : 0.1285;          // sling stud tip above the cube centre
+  const attachY = () => ((sim.rw ? RW.tip : 128.5) + geo().top - 99.45) / 1000;   // sling stud tip above the cube centre
   function cubeY() { return rigParts.yClamp - sim.P.wl - attachY(); }
   function updateGeometry() {
     if (!has3D) return;
@@ -1167,8 +1456,8 @@
   let viewAnim = null;
   const VIEWS = {
     all: () => ({ pos: new THREE.Vector3(-0.55, 1.08, 1.78), tgt: new THREE.Vector3(0.28, 0.84, 0) }),
-    cube: () => { const y = cubeY(); return { pos: new THREE.Vector3(-0.27, y + 0.13, 0.4), tgt: new THREE.Vector3(0, y + 0.01, 0) }; },
-    head: () => sim.rw ? (() => { const y = cubeY(); return { pos: new THREE.Vector3(-0.2, y + 0.34, 0.27), tgt: new THREE.Vector3(0, y + 0.15, 0) }; })()
+    cube: () => { const y = cubeY(), k = satKey === 'ardusat' ? 0.72 : 1; return { pos: new THREE.Vector3(-0.27 * k, y + 0.13 * k, 0.4 * k), tgt: new THREE.Vector3(0, y + 0.01, 0) }; },
+    head: () => sim.rw ? (() => { const y = cubeY() + (geo().top - 99.45) / 1000; return { pos: new THREE.Vector3(-0.2, y + 0.34, 0.27), tgt: new THREE.Vector3(0, y + 0.15, 0) }; })()
       : { pos: new THREE.Vector3(-0.22, yTop + 0.1, 0.34), tgt: new THREE.Vector3(0.05, yTop - 0.01, 0) }
   };
   function setView(name, instant) {
@@ -1191,22 +1480,29 @@
     [() => CS.BOARDS[sim.roles.top].short + ' (' + T('lblGround') + ')', () => slots.top, [0, 0.045, 0], 'brd', () => sim.rw, false],
     [() => T('lblWheel') + ' NEMA17 + ' + sim.P.driver, () => rigParts.flywheel, [0, 0.014, 0], 'mot', () => sim.rw, false],
     [() => T('lblSling'), () => rigParts.flags[1].g, [0.03, 0.03, 0], 'wire', null, false],
-    ['CubeSat 2U', () => cube, [0, 0.15, 0], 'sen', () => !sim.rw, 'far'],
-    ['CubeSat 2U', () => cube, [0, 0.25, 0], 'sen', () => sim.rw, 'far'],
-    [() => CS.BOARDS[sim.roles.obc].short + ' (OBC)', () => slots.upper, [0, 0.03, 0], 'brd', null, true],
-    [() => CS.BOARDS[sim.roles.hub].short + ' (' + T('lblHub') + ')', () => slots.lower, [0, 0.024, 0], 'brd', null, true],
+    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.1 : 0.15, 0], 'sen', () => !sim.rw, 'far'],
+    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.2 : 0.25, 0], 'sen', () => sim.rw, 'far'],
+    // on ArduSat the cards stand one behind another, so their labels go to different heights
+    [() => CS.BOARDS[sim.roles.obc].short + ' (OBC)', () => slots.upper, () => [0, satKey === 'ardusat' ? 0.041 : 0.03, 0], 'brd', null, true],
+    [() => CS.BOARDS[sim.roles.hub].short + ' (' + T('lblHub') + ')', () => slots.lower, () => [0, satKey === 'ardusat' ? -0.006 : 0.024, 0], 'brd', null, true],
     ['MPU-6050', () => rigParts.imu, [0, 0.004, 0], 'sen', null, true],
     ['HMC5883L', () => rigParts.mag, [0, 0.012, 0], 'sen', null, true],
-    ['Pi Camera V2', () => rigParts.piCam, [0, 0.016, 0], 'sen', () => sim.camOn, true],
-    [() => T('lblBat'), () => rigParts.battery, [0, 0.004, 0], 'sen', null, true],
+    ['Pi Camera V2', () => rigParts.piCam, () => satKey === 'ardusat' ? [0, -0.018, 0] : [0, 0.016, 0], 'sen', () => sim.camOn && camFacing(), true],
+    [() => T('lblBat'), () => rigParts.battery, () => [0, satKey === 'ardusat' ? 0.028 : 0.004, 0], 'sen', null, true],
     [() => T('lblSun'), () => sunFaces[0], [0, -0.012, 0], 'sen', null, true]
   ];
+  // the camera looks out of the cube's −Z face: label it only when that face turns towards the viewer
+  function camFacing() {
+    const c = rigParts.piCam; if (!c) return false;
+    const p = c.getWorldPosition(V3(0, 0, 0)), n = V3(0, 0, -1).applyQuaternion(cube.quaternion);
+    return camera.position.clone().sub(p).dot(n) > 0;
+  }
   function buildLabels() {
     const host = $('labels'); host.innerHTML = '';
     labels = LBL.map(([text, obj, off, tab, show, near]) => {
       const el = document.createElement('div'); el.className = 'lbl';
       el.addEventListener('click', () => openTab(tab)); host.appendChild(el);
-      return { el, text, obj, off: new THREE.Vector3(...off), show, near, last: '' };
+      return { el, text, obj, off: typeof off === 'function' ? off : new THREE.Vector3(...off), show, near, last: '' };
     });
   }
   let showLabels = window.innerWidth > 700;
@@ -1218,7 +1514,7 @@
     for (const l of labels) {
       const o = l.obj(), want = l.near === true ? close : l.near === 'far' ? !close : true;
       if (!o || !want || (l.show && !l.show())) { l.el.style.display = 'none'; continue; }
-      o.getWorldPosition(v); v.add(l.off); v.project(camera);
+      o.getWorldPosition(v); if (typeof l.off === 'function') v.add(V3(...l.off())); else v.add(l.off); v.project(camera);
       if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { l.el.style.display = 'none'; continue; }
       const txt = typeof l.text === 'function' ? l.text() : l.text;
       if (txt !== l.last) { l.el.textContent = txt; l.last = txt; }
@@ -1269,6 +1565,9 @@
   function applyMethodUI() {
     const rw = sim.rw, B = CS.BOARDS, tx = (id, t) => { const el = $(id); if (el) el.textContent = t; };
     document.querySelectorAll('#actSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.act === sim.P.act)));
+    const one = sim.P.sat === 'ardusat';
+    document.querySelectorAll('#satSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sat === sim.P.sat)));
+    tx('satNote', one ? T('satNoteArdu', B[sim.roles.hub].short, B[sim.roles.obc].short, fx(CS.SATS.ardusat.mass, 2)) : T('satNote2u', fx(CS.SATS['2u'].mass, 2)));
     tx('actNote', rw ? T('actNoteRw', fx(sim.ratio, 1)) : T('actNoteSling'));
     tx('modePos', rw ? T('modePosRw') : T('modePosSling'));
     tx('lblTopTarget', rw ? T('lblTargetRw') : T('lblTargetSling'));
@@ -1280,19 +1579,26 @@
     tx('lblVmax', rw ? T('lblVmaxRw') : T('lblVmaxSling'));
     tx('rwMotNote', T('rwMotNote', Math.round(sim.wMax * 60 / TAU)));
     tx('slingNote', rw ? T('slingNoteRw') : T('slingNoteSling'));
-    tx('hmcWhere', rw ? T('hmcWhereRw') : T('hmcWhereSling'));
+    tx('hmcWhere', rw ? T(one ? 'hmcWhereRwArdu' : 'hmcWhereRw') : T('hmcWhereSling'));
     tx('encSub', rw ? T('encSubRw') : T('encSubSling'));
     tx('encWhat', rw ? T('encWhatRw') : T('encWhatSling'));
     tx('topHead', rw ? T('topHeadRw') : T('topHeadSling'));
     const sk = stepKey();
     tx('topNote', rw ? T('topNoteRw', B[sk].short, sk === sim.roles.obc) : T('topNoteSling'));
-    tx('wtNote', rw ? T('wtNoteRw') : T('wtNoteSling'));
+    tx('wtNote', one ? T(rw ? 'wtNoteRwArdu' : 'wtNoteSlingArdu') : T(rw ? 'wtNoteRw' : 'wtNoteSling'));
     tx('codeTopHead', rw ? T('codeTopHeadRw') : T('codeTopHeadSling'));
     $('wheelCode').hidden = !rw;
     tx('sys1', rw ? T('sys1Rw') : T('sys1Sling'));
     tx('sys2', rw ? T('sys2Rw') : T('sys2Sling'));
     $('eqSling').hidden = rw; $('eqRw1').hidden = !rw; $('eqRw2').hidden = !rw;
     kdHint(); showMode();
+  }
+  // switch satellite model: same boards and sensors, rearranged; the mass goes to that model's own
+  function setSat(key) {
+    if (key === sim.P.sat || !CS.SATS[key]) return;
+    sim.set('sat', key); sim.set('mass', CS.SATS[key].mass);
+    if (has3D) applyMethod3D();
+    placeBoards3D(); syncAll(); applyMethodUI(); renderBoards(); drawTorque(); save();
   }
   // switch between the reaction wheel and the sling: each gets the line it needs, then the whole page follows
   function setMethod(act) {
@@ -1342,6 +1648,7 @@
     ];
     fillMs(); kdHint();
     document.querySelectorAll('#actSeg button').forEach(b => b.addEventListener('click', () => setMethod(b.dataset.act)));
+    document.querySelectorAll('#satSeg button').forEach(b => b.addEventListener('click', () => setSat(b.dataset.sat)));
     document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.mode === 'pos') sim.stopHere();
       sim.setMode(b.dataset.mode); syncAll(); showMode();
@@ -1358,7 +1665,8 @@
     $('reset').addEventListener('click', () => { sim.reset(); placeBoards3D(); syncAll(); showMode(); });
     $('defaults').addEventListener('click', () => {
       try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
-      sim.P = Object.assign({}, CS.DEFAULTS); sim.reset(); if (has3D) applyMethod3D(); placeBoards3D(); updateGeometry(); syncAll(); fillMs(); applyMethodUI(); renderBoards();
+      const sat = sim.P.sat;                         // keep the satellite model that is on screen, with its own mass
+      sim.P = Object.assign({}, CS.DEFAULTS, { sat, mass: CS.SATS[sat].mass }); sim.reset(); if (has3D) applyMethod3D(); placeBoards3D(); updateGeometry(); syncAll(); fillMs(); applyMethodUI(); renderBoards();
     });
     $('play').addEventListener('click', () => { paused = !paused; $('play').textContent = paused ? T('play') : T('pause'); $('play').setAttribute('aria-pressed', String(paused)); });
     $('timeScale').addEventListener('change', e => sim.set('timeScale', +e.target.value));
@@ -1370,7 +1678,7 @@
     $('tLabels').addEventListener('click', () => { showLabels = !showLabels; $('tLabels').setAttribute('aria-pressed', String(showLabels)); });
     $('tXray').addEventListener('click', () => {
       const on = $('tXray').getAttribute('aria-pressed') !== 'true'; $('tXray').setAttribute('aria-pressed', String(on));
-      if (has3D) { mats.frame.transparent = on; mats.frame.opacity = on ? 0.28 : 1; mats.frame.depthWrite = !on; mats.frame.needsUpdate = true; }
+      if (has3D) for (const m of [mats.frame, mats.frameA, mats.solar]) { m.transparent = on; m.opacity = on ? 0.28 : 1; m.depthWrite = !on; m.needsUpdate = true; }
     });
     document.querySelectorAll('#ctabs .tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
     document.querySelectorAll('#topSeg button').forEach(b => b.addEventListener('click', () => {
@@ -1598,12 +1906,20 @@
     row(en ? '2S Batt+' : 'แบต 2S ขั้วบวก', en ? 'Switch → INA219 Vin+' : 'สวิตช์ → INA219 Vin+', 'red'); row('INA219 Vin−', 'LM2596 IN+', 'red'); row(en ? '2S Batt−' : 'แบต 2S ขั้วลบ', 'LM2596 IN−', 'black');
     row(en ? 'LM2596 OUT+ (set 5.1 V)' : 'LM2596 OUT+ (ตั้งไว้ 5.1 V)', nm(h, H.V5) + (en ? ' & ' : ' และ ') + (ro.obc === 'rpi' ? nm('rpi', 'V5') : nm('esp32', 'V5')), 'red');
     row('LM2596 OUT−', nm(h, H.G5) + (en ? ' & OBC GND' : ' และ GND ของ OBC'), 'black');
-    row(nm(h, H.SDA) + ' / ' + nm(h, H.SCL), (en ? 'SDA / SCL of MPU-6050, INA219, HMC5883L' : 'SDA / SCL ของ MPU-6050, INA219, HMC5883L') + (sim.rw ? (en ? ' & AS5600' : ' และ AS5600') : '') + (en ? ' (heat-shrink bus)' : ' (ต่อรวมในท่อหด)'), 'blue');
+    const one = sim.P.sat === 'ardusat';
+    row(nm(h, H.SDA) + ' / ' + nm(h, H.SCL), (en ? 'SDA / SCL of MPU-6050, INA219, HMC5883L' : 'SDA / SCL ของ MPU-6050, INA219, HMC5883L') + (sim.rw ? (en ? ' & AS5600' : ' และ AS5600') : '')
+      + (one ? (en ? ' (heat-shrink bus; INA219 wires soldered straight into its holes)' : ' (ต่อรวมในท่อหด สาย INA219 บัดกรีเข้ารูบนบอร์ดโดยตรง)') : (en ? ' (heat-shrink bus)' : ' (ต่อรวมในท่อหด)')), 'blue');
     row(nm(h, H.VCC) + ' / ' + nm(h, H.GND), en ? 'VCC / GND of I²C sensors & DS18B20' : 'VCC / GND ของเซนเซอร์ I²C และ DS18B20', 'red');
     row(en ? 'Photodiodes F, B, L, R' : 'โฟโตไดโอด หน้า หลัง ซ้าย ขวา', H.SUN.map(p => pinName[h][p]).join(', ') + (en ? ' of ' : ' ของ ') + B[h].short + (en ? ' (common GND to ' : ' (กราวด์รวมไปที่ ') + nm(h, H.GS) + ')', 'white');
     row('DS18B20 DQ', nm(h, H.DS), 'yellow');
-    if (ro.obc === 'rpi') { row(en ? 'Raspberry Pi USB-A' : 'Raspberry Pi ช่อง USB-A', B[h].short + (en ? ' USB (serial)' : ' ช่อง USB (ซีเรียล)'), 'cable'); row('Pi Camera V2', en ? 'Raspberry Pi CSI port' : 'ช่อง CSI ของ Raspberry Pi', 'ffc'); }
-    else { row(nm('uno', 'D1'), nm('esp32', 'IO16') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'green'); row(nm('uno', 'D0'), nm('esp32', 'IO17'), 'orange'); }
+    // ArduSat: no room for a USB plug between the cards, so the hub talks to the OBC over UART
+    const div = en ? ' via a 1 kΩ / 2 kΩ divider (5 → 3.3 V), heat-shrunk inline' : ' ผ่านตัวแบ่งแรงดัน 1 kΩ / 2 kΩ (5 → 3.3 V) หุ้มท่อหดกลางสาย';
+    const rxd = `Raspberry Pi GPIO15 RXD (${pinLabel} 10)`, txd = `Raspberry Pi GPIO14 TXD (${pinLabel} 8)`, divG = en ? 'Divider ground leg' : 'ขากราวด์ของตัวแบ่งแรงดัน';
+    if (ro.obc === 'rpi' && !one) row(en ? 'Raspberry Pi USB-A' : 'Raspberry Pi ช่อง USB-A', B[h].short + (en ? ' USB (serial)' : ' ช่อง USB (ซีเรียล)'), 'cable');
+    else if (ro.obc === 'rpi' && h === 'uno') { row(nm('uno', 'D1'), rxd + div, 'green'); row(divG, `Raspberry Pi GND (${pinLabel} 9)`, 'black'); row(txd, nm('uno', 'D0'), 'orange'); }
+    else if (ro.obc === 'rpi') { row(nm('esp32', 'IO17'), rxd + (en ? ', both 3.3 V, wired directly' : ' ไฟ 3.3 V ทั้งคู่ ต่อตรงได้'), 'green'); row(txd, nm('esp32', 'IO16'), 'orange'); }
+    else { row(nm('uno', 'D1'), nm('esp32', 'IO16') + (one ? div : (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)')), 'green'); if (one) row(divG, nm('esp32', 'GND'), 'black'); row(nm('uno', 'D0'), nm('esp32', 'IO17'), 'orange'); }
+    if (ro.obc === 'rpi') row('Pi Camera V2', en ? 'Raspberry Pi CSI port' : 'ช่อง CSI ของ Raspberry Pi', 'ffc');
     return `<table class="wt">${R.join('')}</table>`;
   }
   function renderBoards() {
@@ -1660,7 +1976,7 @@
     updateLinkKv();
   }
   function updateLinkKv() {
-    const en = I18N.getLang() === 'en', S = sim.S, ro = sim.roles, serLabel = I18N.simLabel('LINKS', ro.obc === 'esp32' && ro.hub === 'rpi' ? 'esp32' : (ro.obc === 'esp32' || ro.hub === 'esp32' ? 'uno' : 'rpi'), ro.serial.label);
+    const en = I18N.getLang() === 'en', S = sim.S, ro = sim.roles, serLabel = en ? (ro.serial.labelEn || ro.serial.label) : ro.serial.label;
     const kv = en
       ? (sim.rw ? [['Ground Station Link', ro.link.label], ['Wheel Command Bus', stepKey() === ro.obc ? 'On same board as OBC' : serLabel],
           ['Latest Wheel Cmd Latency', fx(S.lastLat * 1000, 2) + ' ms'], ['Wheel Cmds Sent / Recv', S.sent + ' / ' + S.recv],

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>แท่นจำลอง CubeSat 2U</title>
+<title>แท่นจำลอง CubeSat แขวนสลิง</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -145,8 +145,8 @@ footer a,.notes a{color:var(--cobalt)}
 <body>
 <header class="strip"><div class="in">
   <div class="ttl">
-  <h1 data-i18n="h.title">แท่นจำลอง CubeSat 2U แขวนสลิง</h1>
-  <p class="lede" data-i18n="h.lede">มอเตอร์สเต็ปเปอร์บนแท่นหมุนหัวสลิง สลิงบิดตัวแล้วพาดาวเทียมที่ห้อยอยู่ให้หมุนตาม ตัวดาวเทียมใช้โมเดล Universal 2U Cubesat ของจริง ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
+  <h1 data-i18n="h.title">แท่นจำลอง CubeSat แขวนสลิง</h1>
+  <p class="lede" data-i18n="h.lede">ดาวเทียมห้อยจากสาย หมุนได้สองวิธี: ล้อปฏิกิริยาที่ติดบนหัวดาวเทียม หรือมอเตอร์บนแท่นบิดหัวสลิง ตัวดาวเทียมเลือกได้สองโมเดลของจริง คือ Universal 2U Cubesat และ ArduSat 1U ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
   </div>
   <div class="head-actions">
     <div class="theme" role="group" aria-label="ภาษา" data-i18n-aria="langGroup">
@@ -203,6 +203,14 @@ footer a,.notes a{color:var(--cobalt)}
     </div>
 
     <div class="panel" id="tab-ctl" role="tabpanel">
+      <div class="grp">
+        <h3 data-i18n="ctl.sat">โมเดลดาวเทียม</h3>
+        <div class="seg" id="satSeg">
+          <button data-sat="2u" aria-pressed="true">Universal 2U</button>
+          <button data-sat="ardusat" aria-pressed="false">ArduSat 1U</button>
+        </div>
+        <p class="note" id="satNote"></p>
+      </div>
       <div class="grp">
         <h3 data-i18n="ctl.method">วิธีหมุนดาวเทียม</h3>
         <div class="seg" id="actSeg">
@@ -434,7 +442,7 @@ footer a,.notes a{color:var(--cobalt)}
   </div>
 </section>
 <footer>
-  <p data-i18n-html="foot.p1">โมเดล 3D ดาวเทียม: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> โดย Juliano85 สัญญาอนุญาต CC BY-NC-SA (ใช้แบบไม่แสวงหากำไร) แปลงจากไฟล์ STL ต้นฉบับมาประกอบตามรูยึดสกรู</p>
+  <p data-i18n-html="foot.p1">โมเดล 3D ดาวเทียม: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> โดย Juliano85 สัญญาอนุญาต CC BY-NC-SA (ใช้แบบไม่แสวงหากำไร) แปลงจากไฟล์ STL ต้นฉบับมาประกอบตามรูยึดสกรู · <a href="https://www.thingiverse.com/thing:27300">ArduSat - The Arduino CubeSat Satellite (full scale model)</a> โดย MAKERFAM จากไฟล์ต้นฉบับของ Joel Spark ทีม ArduSat สัญญาอนุญาต CC BY-SA ใช้โครง แผงโซลาร์ และแกนยึด เจาะช่องหน้ากล้องในแผงหนึ่งแผ่น ส่วนการ์ดในตัวเครื่องออกแบบใหม่ให้ใส่บอร์ดจริงได้ ไฟล์ ardusat.js ของหน้านี้เผยแพร่ภายใต้ CC BY-SA 4.0</p>
   <p data-i18n-html="foot.p2">ภาพบอร์ด: Arduino Uno R3 จาก <a href="https://github.com/arduino/docs-content">Arduino Documentation</a> (CC BY-SA 4.0) · ESP32-DevKitC V4 จาก <a href="https://github.com/espressif/esp-dev-kits">เอกสาร Espressif</a> (CC BY-SA 4.0) · Raspberry Pi 4, GY-521, A4988, DRV8825, LM2596, โฟโตไดโอด, เบรดบอร์ดเล็ก และ HC-05 จาก <a href="https://github.com/fritzing/fritzing-parts">Fritzing parts</a> (CC BY-SA 3.0) · HMC5883L, INA219 และ AS5600 จาก <a href="https://github.com/adafruit/Fritzing-Library">Adafruit Fritzing Library</a> (CC BY-SA 3.0) ภาพถูกครอป ลบพื้นหลัง และลบตัวเลขชี้ส่วนในภาพ ESP32</p>
   <p data-i18n-html="foot.p3">โมเดลชิ้นส่วน 3 มิติ (ขาเสียบ ซ็อกเก็ต แจ็กไฟ ช่อง micro-USB, RJ45 ตัวเก็บประจุ คริสตัล ชิป DIP/SOT/TO ขดลวด ตัวต้านทานปรับค่า เทอร์มินัล และรางถ่าน 18650) จาก <a href="https://github.com/KiCad/kicad-packages3D">KiCad 3D models</a> (CC BY-SA 4.0) แปลงเป็นเมชพร้อมสี ไฟล์ textures.js และ parts3d.js ของหน้านี้เผยแพร่ภายใต้ CC BY-SA 4.0 ส่วนที่ไม่มีโมเดลเปิดให้ใช้ (ช่อง USB-B, USB-A, micro-HDMI, USB-C, แจ็กเสียง, TMC2209, กล้อง Pi, ตัวมอเตอร์ แท่น แหล่งจ่ายไฟ หัวปลั๊ก และเส้นสาย) ทำเป็นรูปทรงอย่างง่าย · แสดงผลด้วย three.js</p>
 </footer>
@@ -444,6 +452,7 @@ footer a,.notes a{color:var(--cobalt)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
 <script src="model.js"></script>
+<script src="ardusat.js"></script>
 <script src="textures.js"></script>
 <script src="parts3d.js"></script>
 <script src="sim.js"></script>
