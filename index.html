@@ -27,7 +27,8 @@ button,select,input{font:inherit;color:inherit}
 .strip{background:#1240e0;color:#fff;padding:18px max(2.4vw,16px) 16px}
 .strip .in{max-width:1360px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 24px}
 .ttl{flex:1 1 560px}
-.theme{flex:none;display:flex;border:1px solid rgba(255,255,255,.65);border-radius:6px;overflow:hidden;margin-top:6px}
+.head-actions{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.theme{flex:none;display:flex;border:1px solid rgba(255,255,255,.65);border-radius:6px;overflow:hidden}
 .theme button{min-height:38px;padding:4px 14px;border:0;background:transparent;color:#fff;cursor:pointer;font-size:14.5px}
 .theme button+button{border-left:1px solid rgba(255,255,255,.65)}
 .theme button[aria-pressed=true]{background:#fff;color:#1240e0;font-weight:600}
@@ -143,12 +144,18 @@ footer a,.notes a{color:var(--cobalt)}
 <body>
 <header class="strip"><div class="in">
   <div class="ttl">
-  <h1>แท่นจำลอง CubeSat 2U แขวนสลิง</h1>
-  <p class="lede">มอเตอร์สเต็ปเปอร์บนแท่นหมุนหัวสลิง สลิงบิดตัวแล้วพาดาวเทียมที่ห้อยอยู่ให้หมุนตาม ตัวดาวเทียมใช้โมเดล Universal 2U Cubesat ของจริง ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
+  <h1 data-i18n="h.title">แท่นจำลอง CubeSat 2U แขวนสลิง</h1>
+  <p class="lede" data-i18n="h.lede">มอเตอร์สเต็ปเปอร์บนแท่นหมุนหัวสลิง สลิงบิดตัวแล้วพาดาวเทียมที่ห้อยอยู่ให้หมุนตาม ตัวดาวเทียมใช้โมเดล Universal 2U Cubesat ของจริง ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
   </div>
-  <div class="theme" role="group" aria-label="โหมดสี">
-    <button type="button" data-theme-set="light" aria-pressed="true"><span aria-hidden="true">☀︎</span> สว่าง</button>
-    <button type="button" data-theme-set="dark" aria-pressed="false"><span aria-hidden="true">☾</span> มืด</button>
+  <div class="head-actions">
+    <div class="theme" role="group" aria-label="ภาษา" data-i18n-aria="langGroup">
+      <button type="button" data-lang-set="th" aria-pressed="true">ไทย</button>
+      <button type="button" data-lang-set="en" aria-pressed="false">EN</button>
+    </div>
+    <div class="theme" role="group" aria-label="โหมดสี" data-i18n-aria="themeGroup">
+      <button type="button" data-theme-set="light" aria-pressed="true"><span aria-hidden="true">☀︎</span> <span data-i18n="theme.light">สว่าง</span></button>
+      <button type="button" data-theme-set="dark" aria-pressed="false"><span aria-hidden="true">☾</span> <span data-i18n="theme.dark">มืด</span></button>
+    </div>
   </div>
 </div></header>
 
@@ -156,151 +163,151 @@ footer a,.notes a{color:var(--cobalt)}
 <section class="bench">
   <div class="stagebox">
   <div class="stage" id="stage">
-    <canvas id="gl" aria-label="ฉาก 3 มิติของแท่นทดสอบ ลากเพื่อหมุนมุมมอง"></canvas>
+    <canvas id="gl" aria-label="ฉาก 3 มิติของแท่นทดสอบ ลากเพื่อหมุนมุมมอง" data-i18n-aria="canvas"></canvas>
     <div id="labels"></div>
     <div class="alert" id="alerts" aria-live="polite"></div>
     <div class="camtag" id="camtag">มุมกล้อง Pi Camera V2</div>
-    <div class="nocam" id="nocam">ไม่มีกล้อง<br>Raspberry Pi อยู่ที่แท่นด้านบน</div>
+    <div class="nocam" id="nocam" data-i18n-html="view.nocam">ไม่มีกล้อง<br>Raspberry Pi อยู่ที่แท่นด้านบน</div>
   </div>
   <div class="viewbar">
-      <button class="chip" id="play" aria-pressed="false">หยุดชั่วคราว</button>
-      <select id="timeScale" aria-label="ความเร็วเวลา">
-        <option value="0.05">ช้า ×0.05</option><option value="0.25">ช้า ×0.25</option><option value="1" selected>เวลาจริง ×1</option><option value="2">เร็ว ×2</option><option value="4">เร็ว ×4</option>
+      <button class="chip" id="play" aria-pressed="false" data-i18n="view.play">หยุดชั่วคราว</button>
+      <select id="timeScale" aria-label="ความเร็วเวลา" data-i18n-aria="timeScale">
+        <option value="0.05" data-i18n="view.ts005">ช้า ×0.05</option><option value="0.25" data-i18n="view.ts025">ช้า ×0.25</option><option value="1" selected data-i18n="view.ts1">เวลาจริง ×1</option><option value="2" data-i18n="view.ts2">เร็ว ×2</option><option value="4" data-i18n="view.ts4">เร็ว ×4</option>
       </select>
-      <button class="chip view" data-view="all" aria-pressed="true">ภาพรวม</button>
-      <button class="chip view" data-view="cube" aria-pressed="false">ดาวเทียม</button>
+      <button class="chip view" data-view="all" aria-pressed="true" data-i18n="view.all">ภาพรวม</button>
+      <button class="chip view" data-view="cube" aria-pressed="false" data-i18n="view.cube">ดาวเทียม</button>
       <button class="chip view" data-view="head" aria-pressed="false" id="viewHead">ล้อปฏิกิริยา</button>
-      <button class="chip" id="tLabels" aria-pressed="true">ป้ายชื่อ</button>
-      <button class="chip" id="tXray" aria-pressed="false">โครงโปร่ง</button>
+      <button class="chip" id="tLabels" aria-pressed="true" data-i18n="view.labels">ป้ายชื่อ</button>
+      <button class="chip" id="tXray" aria-pressed="false" data-i18n="view.xray">โครงโปร่ง</button>
   </div>
   <div class="hud" id="hud">
-    <div class="big"><b class="num" id="hHead">0°</b><span>ทิศหน้ากล้อง (ค่าจริง)</span></div>
-    <span class="k">OBC ประมาณ</span><span class="v num" id="hEst">–</span>
+    <div class="big"><b class="num" id="hHead">0°</b><span data-i18n="hud.heading">ทิศหน้ากล้อง (ค่าจริง)</span></div>
+    <span class="k" data-i18n="hud.est">OBC ประมาณ</span><span class="v num" id="hEst">–</span>
     <span class="k" id="kPhi">หัวแขวน φ</span><span class="v num" id="hPhi">–</span>
-    <span class="k">สลิงบิด</span><span class="v num" id="hTwist">–</span>
+    <span class="k" data-i18n="hud.twist">สลิงบิด</span><span class="v num" id="hTwist">–</span>
     <span class="k" id="kRpm">มอเตอร์</span><span class="v num" id="hRpm">–</span>
-    <span class="k">กระแสเฟส</span><span class="v num" id="hAmp">–</span>
-    <span class="k">สเต็ปหลุด</span><span class="v num" id="hSlip">0</span>
-    <span class="k">เวลาจำลอง</span><span class="v num" id="hTime">0.0 วิ</span>
+    <span class="k" data-i18n="hud.amp">กระแสเฟส</span><span class="v num" id="hAmp">–</span>
+    <span class="k" data-i18n="hud.slip">สเต็ปหลุด</span><span class="v num" id="hSlip">0</span>
+    <span class="k" data-i18n="hud.time">เวลาจำลอง</span><span class="v num" id="hTime">0.0 วิ</span>
   </div>
   </div>
 
-  <aside class="console" aria-label="แผงควบคุม">
+  <aside class="console" aria-label="แผงควบคุม" data-i18n-aria="console">
     <div class="tabs" role="tablist" id="ctabs">
-      <button class="tab" role="tab" aria-selected="true" data-tab="ctl">ควบคุม</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="mot">มอเตอร์</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="wire">สลิง</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="sen">เซนเซอร์</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="brd">บอร์ด</button>
+      <button class="tab" role="tab" aria-selected="true" data-tab="ctl" data-i18n="tab.ctl">ควบคุม</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="mot" data-i18n="tab.mot">มอเตอร์</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="wire" data-i18n="tab.wire">สลิง</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="sen" data-i18n="tab.sen">เซนเซอร์</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="brd" data-i18n="tab.brd">บอร์ด</button>
     </div>
 
     <div class="panel" id="tab-ctl" role="tabpanel">
       <div class="grp">
-        <h3>วิธีหมุนดาวเทียม</h3>
+        <h3 data-i18n="ctl.method">วิธีหมุนดาวเทียม</h3>
         <div class="seg" id="actSeg">
-          <button data-act="rw" aria-pressed="true">ล้อปฏิกิริยาบนดาวเทียม</button>
-          <button data-act="sling" aria-pressed="false">บิดสลิงจากด้านบน</button>
+          <button data-act="rw" aria-pressed="true" data-i18n="ctl.actRw">ล้อปฏิกิริยาบนดาวเทียม</button>
+          <button data-act="sling" aria-pressed="false" data-i18n="ctl.actSling">บิดสลิงจากด้านบน</button>
         </div>
         <p class="note" id="actNote"></p>
       </div>
       <div class="grp">
-        <h3>โหมดการทำงาน</h3>
+        <h3 data-i18n="ctl.mode">โหมดการทำงาน</h3>
         <div class="seg" id="modeSeg">
           <button data-mode="pos" aria-pressed="true" id="modePos">ตั้งมุมหัวแขวน</button>
-          <button data-mode="orbit" aria-pressed="false">จำลองวงโคจร</button>
-          <button data-mode="hold" aria-pressed="false">คุมทิศแบบป้อนกลับ</button>
-          <button data-mode="off" aria-pressed="false">ปลดมอเตอร์</button>
+          <button data-mode="orbit" aria-pressed="false" data-i18n="ctl.modeOrbit">จำลองวงโคจร</button>
+          <button data-mode="hold" aria-pressed="false" data-i18n="ctl.modeHold">คุมทิศแบบป้อนกลับ</button>
+          <button data-mode="off" aria-pressed="false" data-i18n="ctl.modeOff">ปลดมอเตอร์</button>
         </div>
         <p class="note" id="modeNote"></p>
       </div>
       <div class="grp" data-for="pos">
         <div class="row"><label for="topTarget" id="lblTopTarget">มุมหัวแขวนเป้าหมาย</label><output id="topTargetOut" for="topTarget">0°</output>
           <input type="range" id="topTarget" min="-360" max="360" step="1" value="0"></div>
-        <div class="btns"><button class="btn q" data-deg="-90">−90°</button><button class="btn q" data-deg="0">0°</button><button class="btn q" data-deg="90">90°</button><button class="btn q" data-deg="180">180°</button><button class="btn q" data-deg="+360">หมุนอีก 1 รอบ</button></div>
+        <div class="btns"><button class="btn q" data-deg="-90">−90°</button><button class="btn q" data-deg="0">0°</button><button class="btn q" data-deg="90">90°</button><button class="btn q" data-deg="180">180°</button><button class="btn q" data-deg="+360" data-i18n="ctl.turn1">หมุนอีก 1 รอบ</button></div>
       </div>
       <div class="grp" data-for="orbit" hidden>
-        <div class="row"><label for="orbitT">คาบวงโคจรย่อเวลา</label><output id="orbitTOut">60 วิ</output>
+        <div class="row"><label for="orbitT" data-i18n="ctl.orbitT">คาบวงโคจรย่อเวลา</label><output id="orbitTOut">60 วิ</output>
           <input type="range" id="orbitT" min="20" max="240" step="5" value="60"></div>
         <p class="note" id="orbitNote"></p>
       </div>
       <div class="grp" data-for="hold" hidden>
-        <div class="row"><label for="headingRef">ทิศเป้าหมายของหน้ากล้อง</label><output id="headingRefOut">45°</output>
+        <div class="row"><label for="headingRef" data-i18n="ctl.headingRef">ทิศเป้าหมายของหน้ากล้อง</label><output id="headingRefOut">45°</output>
           <input type="range" id="headingRef" min="0" max="359" step="1" value="45"></div>
-        <h3>ตัวควบคุม PID บน OBC</h3>
-        <div class="row"><label for="kp">Kp (ป้อนมุม)</label><output id="kpOut">0.60</output><input type="range" id="kp" min="0" max="3" step="0.05" value="0.6"></div>
-        <div class="row"><label for="ki">Ki (กำจัดค่าคลาดสะสม)</label><output id="kiOut">0.15</output><input type="range" id="ki" min="0" max="1" step="0.01" value="0.15"></div>
-        <div class="row"><label for="kd">Kd (หน่วงการแกว่ง)</label><output id="kdOut">1.7 วิ</output><input type="range" id="kd" min="0" max="5" step="0.1" value="1.7"></div>
-        <div class="row"><label for="cfTau">ค่าคงที่ฟิลเตอร์ไจโร+เข็มทิศ</label><output id="cfTauOut">2.0 วิ</output><input type="range" id="cfTau" min="0.2" max="10" step="0.1" value="2"></div>
+        <h3 data-i18n="ctl.pid">ตัวควบคุม PID บน OBC</h3>
+        <div class="row"><label for="kp" data-i18n="ctl.kp">Kp (ป้อนมุม)</label><output id="kpOut">0.60</output><input type="range" id="kp" min="0" max="3" step="0.05" value="0.6"></div>
+        <div class="row"><label for="ki" data-i18n="ctl.ki">Ki (กำจัดค่าคลาดสะสม)</label><output id="kiOut">0.15</output><input type="range" id="ki" min="0" max="1" step="0.01" value="0.15"></div>
+        <div class="row"><label for="kd" data-i18n="ctl.kd">Kd (หน่วงการแกว่ง)</label><output id="kdOut">1.7 วิ</output><input type="range" id="kd" min="0" max="5" step="0.1" value="1.7"></div>
+        <div class="row"><label for="cfTau" data-i18n="ctl.cfTau">ค่าคงที่ฟิลเตอร์ไจโร+เข็มทิศ</label><output id="cfTauOut">2.0 วิ</output><input type="range" id="cfTau" min="0.2" max="10" step="0.1" value="2"></div>
         <p class="note" id="kdHint"></p>
-        <h3>สอบเทียบเซนเซอร์</h3>
-        <div class="btns"><button class="btn" id="calGyro">สอบเทียบไจโร (นิ่ง 2 วิ)</button><button class="btn" id="calMag">สอบเทียบเข็มทิศ (หมุน 1 รอบ)</button></div>
+        <h3 data-i18n="ctl.cal">สอบเทียบเซนเซอร์</h3>
+        <div class="btns"><button class="btn" id="calGyro" data-i18n="ctl.calGyro">สอบเทียบไจโร (นิ่ง 2 วิ)</button><button class="btn" id="calMag" data-i18n="ctl.calMag">สอบเทียบเข็มทิศ (หมุน 1 รอบ)</button></div>
         <p class="note" id="calState"></p>
       </div>
       <div class="grp" data-for="off" hidden>
         <p class="note" id="offNote"></p>
       </div>
       <div class="grp">
-        <h3>สิ่งรบกวน</h3>
-        <div class="btns"><button class="btn" id="pushL">ผลักทวนเข็ม</button><button class="btn" id="pushR">ผลักตามเข็ม</button></div>
-        <div class="row"><label for="air">ลมจากแอร์ (แรงบิดสุ่ม)</label><output id="airOut">0 mN·m</output><input type="range" id="air" min="0" max="0.0005" step="0.00001" value="0"></div>
+        <h3 data-i18n="ctl.disturb">สิ่งรบกวน</h3>
+        <div class="btns"><button class="btn" id="pushL" data-i18n="ctl.pushL">ผลักทวนเข็ม</button><button class="btn" id="pushR" data-i18n="ctl.pushR">ผลักตามเข็ม</button></div>
+        <div class="row"><label for="air" data-i18n="ctl.air">ลมจากแอร์ (แรงบิดสุ่ม)</label><output id="airOut">0 mN·m</output><input type="range" id="air" min="0" max="0.0005" step="0.00001" value="0"></div>
       </div>
-      <div class="grp"><div class="btns"><button class="btn" id="reset">เริ่มจำลองใหม่</button><button class="btn" id="defaults">คืนค่าตั้งต้นทั้งหมด</button></div></div>
+      <div class="grp"><div class="btns"><button class="btn" id="reset" data-i18n="ctl.reset">เริ่มจำลองใหม่</button><button class="btn" id="defaults" data-i18n="ctl.defaults">คืนค่าตั้งต้นทั้งหมด</button></div></div>
     </div>
 
     <div class="panel" id="tab-mot" role="tabpanel" hidden>
       <div class="grp">
-        <div class="row"><label for="motor">มอเตอร์</label><select id="motor"></select></div>
-        <div class="row"><label for="driver">ไดรเวอร์</label><select id="driver"></select></div>
-        <div class="row"><label for="ms">ไมโครสเต็ป</label><select id="ms"></select></div>
-        <div class="row"><label for="Ipk">กระแสยอดต่อเฟส</label><output id="IpkOut">1.20 A</output><input type="range" id="Ipk" min="0.2" max="2.8" step="0.05" value="1.2"></div>
-        <div class="row" id="VsRow"><label for="Vs">แรงดันแหล่งจ่าย</label><select id="Vs"><option value="12">12 V</option><option value="24" selected>24 V</option></select></div>
-        <div class="row" id="gearRow"><label for="gear">ทดรอบ</label><select id="gear"><option value="1" selected>ขับตรง 1:1</option><option value="3.71">เกียร์ดาวเคราะห์ 3.71:1</option><option value="5.18">เกียร์ดาวเคราะห์ 5.18:1</option></select></div>
+        <div class="row"><label for="motor" data-i18n="mot.motor">มอเตอร์</label><select id="motor"></select></div>
+        <div class="row"><label for="driver" data-i18n="mot.driver">ไดรเวอร์</label><select id="driver"></select></div>
+        <div class="row"><label for="ms" data-i18n="mot.ms">ไมโครสเต็ป</label><select id="ms"></select></div>
+        <div class="row"><label for="Ipk" data-i18n="mot.ipk">กระแสยอดต่อเฟส</label><output id="IpkOut">1.20 A</output><input type="range" id="Ipk" min="0.2" max="2.8" step="0.05" value="1.2"></div>
+        <div class="row" id="VsRow"><label for="Vs" data-i18n="mot.vs">แรงดันแหล่งจ่าย</label><select id="Vs"><option value="12">12 V</option><option value="24" selected>24 V</option></select></div>
+        <div class="row" id="gearRow"><label for="gear" data-i18n="mot.gear">ทดรอบ</label><select id="gear"><option value="1" selected data-i18n="mot.gear1">ขับตรง 1:1</option><option value="3.71" data-i18n="mot.gear3">เกียร์ดาวเคราะห์ 3.71:1</option><option value="5.18" data-i18n="mot.gear5">เกียร์ดาวเคราะห์ 5.18:1</option></select></div>
         <div class="row"><label for="vmax" id="lblVmax">ความเร็วสูงสุดที่หัวแขวน</label><output id="vmaxOut">180 °/วิ</output><input type="range" id="vmax" min="10" max="6000" step="10" value="180"></div>
-        <div class="row"><label for="amax">อัตราเร่ง</label><output id="amaxOut">720 °/วิ²</output><input type="range" id="amax" min="30" max="30000" step="30" value="720"></div>
-        <div class="row" id="iholdRow"><label for="ihold">กระแสตอนหยุด (IHOLD)</label><output id="iholdOut">50%</output><input type="range" id="ihold" min="0.1" max="1" step="0.05" value="0.5"></div>
+        <div class="row"><label for="amax" data-i18n="mot.amax">อัตราเร่ง</label><output id="amaxOut">720 °/วิ²</output><input type="range" id="amax" min="30" max="30000" step="30" value="720"></div>
+        <div class="row" id="iholdRow"><label for="ihold" data-i18n="mot.ihold">กระแสตอนหยุด (IHOLD)</label><output id="iholdOut">50%</output><input type="range" id="ihold" min="0.1" max="1" step="0.05" value="0.5"></div>
         <p class="note" id="drvNote"></p>
         <p class="note" id="rwMotNote" hidden></p>
       </div>
       <div class="grp">
-        <h3>ค่าสดจากขดลวด</h3>
-        <div class="kv"><dt>เฟส A</dt><dd id="mIa">–</dd></div><div class="bar"><i id="bIa"></i></div>
-        <div class="kv"><dt>เฟส B</dt><dd id="mIb">–</dd></div><div class="bar b"><i id="bIb"></i></div>
+        <h3 data-i18n="mot.live">ค่าสดจากขดลวด</h3>
+        <div class="kv"><dt data-i18n="mot.pha">เฟส A</dt><dd id="mIa">–</dd></div><div class="bar"><i id="bIa"></i></div>
+        <div class="kv"><dt data-i18n="mot.phb">เฟส B</dt><dd id="mIb">–</dd></div><div class="bar b"><i id="bIb"></i></div>
         <dl class="kv">
-          <dt>ความเร็วมอเตอร์</dt><dd id="mRpm">–</dd>
-          <dt>มุมโหลด (ไฟฟ้า)</dt><dd id="mLag">–</dd>
-          <dt>แรงบิดจากสนามแม่เหล็ก</dt><dd id="mTe">–</dd>
-          <dt>แรงเคลื่อนไฟฟ้าย้อนกลับ</dt><dd id="mBemf">–</dd>
-          <dt>ความร้อนในขดลวด</dt><dd id="mPcu">–</dd>
-          <dt>อุณหภูมิมอเตอร์</dt><dd id="mTemp">–</dd>
-          <dt>อัตราสเต็ปจริง</dt><dd id="mSps">–</dd>
-          <dt>บอร์ดสร้างพัลส์ได้ไม่เกิน</dt><dd id="mMax">–</dd>
-          <dt>ตำแหน่งคลาดจาก AS5600</dt><dd id="mErr">–</dd>
-          <dt>สเต็ปหลุด (ครั้ง)</dt><dd id="mSlip">0</dd>
+          <dt data-i18n="mot.rpm">ความเร็วมอเตอร์</dt><dd id="mRpm">–</dd>
+          <dt data-i18n="mot.lag">มุมโหลด (ไฟฟ้า)</dt><dd id="mLag">–</dd>
+          <dt data-i18n="mot.te">แรงบิดจากสนามแม่เหล็ก</dt><dd id="mTe">–</dd>
+          <dt data-i18n="mot.bemf">แรงเคลื่อนไฟฟ้าย้อนกลับ</dt><dd id="mBemf">–</dd>
+          <dt data-i18n="mot.pcu">ความร้อนในขดลวด</dt><dd id="mPcu">–</dd>
+          <dt data-i18n="mot.temp">อุณหภูมิมอเตอร์</dt><dd id="mTemp">–</dd>
+          <dt data-i18n="mot.sps">อัตราสเต็ปจริง</dt><dd id="mSps">–</dd>
+          <dt data-i18n="mot.max">บอร์ดสร้างพัลส์ได้ไม่เกิน</dt><dd id="mMax">–</dd>
+          <dt data-i18n="mot.err">ตำแหน่งคลาดจาก AS5600</dt><dd id="mErr">–</dd>
+          <dt data-i18n="mot.slip">สเต็ปหลุด (ครั้ง)</dt><dd id="mSlip">0</dd>
         </dl>
       </div>
       <div class="grp">
-        <h3>แรงบิดดึงออกเทียบความเร็ว</h3>
-        <p class="note">เส้นคือแรงบิดสูงสุดที่มอเตอร์ทำได้ที่ความเร็วนั้นด้วยแรงดันและกระแสที่ตั้งไว้ จุดคือสภาวะตอนนี้</p>
+        <h3 data-i18n="mot.curve">แรงบิดดึงออกเทียบความเร็ว</h3>
+        <p class="note" data-i18n="mot.curveNote">เส้นคือแรงบิดสูงสุดที่มอเตอร์ทำได้ที่ความเร็วนั้นด้วยแรงดันและกระแสที่ตั้งไว้ จุดคือสภาวะตอนนี้</p>
         <div class="fig" id="tsWrap"><canvas id="tsCurve"></canvas></div>
       </div>
     </div>
 
     <div class="panel" id="tab-wire" role="tabpanel" hidden>
       <div class="grp">
-        <div class="row"><label for="wire">ชนิดสลิง</label><select id="wire"></select></div>
-        <div class="row"><label for="wd">เส้นผ่านศูนย์กลาง</label><output id="wdOut">1.00 มม.</output><input type="range" id="wd" min="0.2" max="2" step="0.05" value="1"></div>
-        <div class="row"><label for="wl">ความยาวสลิง</label><output id="wlOut">0.60 ม.</output><input type="range" id="wl" min="0.2" max="0.9" step="0.01" value="0.6"></div>
-        <div class="row"><label for="zeta">การหน่วงภายในสลิง ζ</label><output id="zetaOut">0.010</output><input type="range" id="zeta" min="0" max="0.1" step="0.002" value="0.01"></div>
-        <div class="row"><label for="mass">มวลดาวเทียมรวมบอร์ด</label><output id="massOut">0.85 กก.</output><input type="range" id="mass" min="0.3" max="2" step="0.05" value="0.85"></div>
+        <div class="row"><label for="wire" data-i18n="wire.type">ชนิดสลิง</label><select id="wire"></select></div>
+        <div class="row"><label for="wd" data-i18n="wire.wd">เส้นผ่านศูนย์กลาง</label><output id="wdOut">1.00 มม.</output><input type="range" id="wd" min="0.2" max="2" step="0.05" value="1"></div>
+        <div class="row"><label for="wl" data-i18n="wire.wl">ความยาวสลิง</label><output id="wlOut">0.60 ม.</output><input type="range" id="wl" min="0.2" max="0.9" step="0.01" value="0.6"></div>
+        <div class="row"><label for="zeta" data-i18n="wire.zeta">การหน่วงภายในสลิง ζ</label><output id="zetaOut">0.010</output><input type="range" id="zeta" min="0" max="0.1" step="0.002" value="0.01"></div>
+        <div class="row"><label for="mass" data-i18n="wire.mass">มวลดาวเทียมรวมบอร์ด</label><output id="massOut">0.85 กก.</output><input type="range" id="mass" min="0.3" max="2" step="0.05" value="0.85"></div>
       </div>
       <div class="grp">
         <dl class="kv">
-          <dt>ความแข็งต่อการบิด k</dt><dd id="kOut">–</dd>
-          <dt>โมเมนต์ความเฉื่อย J</dt><dd id="jOut">–</dd>
-          <dt>คาบแกว่งบิดธรรมชาติ</dt><dd id="tnOut">–</dd>
-          <dt>มุมบิดตอนนี้</dt><dd id="twOut">–</dd>
-          <dt>แรงบิดที่สลิงส่งให้ดาวเทียม</dt><dd id="tqOut">–</dd>
-          <dt>ความเค้นเฉือนที่ผิวลวด</dt><dd id="stOut">–</dd>
+          <dt data-i18n="wire.k">ความแข็งต่อการบิด k</dt><dd id="kOut">–</dd>
+          <dt data-i18n="wire.j">โมเมนต์ความเฉื่อย J</dt><dd id="jOut">–</dd>
+          <dt data-i18n="wire.tn">คาบแกว่งบิดธรรมชาติ</dt><dd id="tnOut">–</dd>
+          <dt data-i18n="wire.tw">มุมบิดตอนนี้</dt><dd id="twOut">–</dd>
+          <dt data-i18n="wire.tq">แรงบิดที่สลิงส่งให้ดาวเทียม</dt><dd id="tqOut">–</dd>
+          <dt data-i18n="wire.st">ความเค้นเฉือนที่ผิวลวด</dt><dd id="stOut">–</dd>
         </dl>
         <span class="eq">k = η · G · π d⁴ / (32 L)</span>
         <span class="eq">T = 2π √(J / k)</span>
@@ -309,32 +316,32 @@ footer a,.notes a{color:var(--cobalt)}
     </div>
 
     <div class="panel" id="tab-sen" role="tabpanel" hidden>
-      <div class="card"><h3>MPU-6050 <small>ไจโร + ความเร่ง · I²C 0x68</small></h3>
-        <dl class="kv"><dt>ไจโรแกน Z (ชี้ขึ้น)</dt><dd id="sGz">–</dd><dt>ค่าดิบ</dt><dd id="sGzRaw">–</dd><dt>อัตราหมุนจริง</dt><dd id="sRate">–</dd><dt>ความเร่ง x, y, z</dt><dd id="sAcc">–</dd><dt>อุณหภูมิในชิป</dt><dd id="sImuT">–</dd></dl>
-        <div class="row"><label for="gyroFs">ช่วงวัดไจโร</label><select id="gyroFs"><option value="250">±250 °/วิ (131 LSB)</option><option value="500">±500 °/วิ</option><option value="1000">±1000 °/วิ</option><option value="2000">±2000 °/วิ</option></select></div>
-        <div class="row"><label for="dlpf">ตัวกรองความถี่ต่ำ (DLPF)</label><select id="dlpf"><option>260</option><option>184</option><option>94</option><option selected>44</option><option>21</option><option>10</option><option>5</option></select></div>
-        <div class="row"><label for="gyroBias">ไบแอสไจโรตอนเริ่ม</label><output id="gyroBiasOut">1.2 °/วิ</output><input type="range" id="gyroBias" min="-5" max="5" step="0.1" value="1.2"></div>
-        <div class="row"><label for="imuR">ระยะจากแกนหมุน</label><output id="imuROut">25 มม.</output><input type="range" id="imuR" min="0" max="60" step="1" value="25"></div>
-        <p class="note">ไจโรแกน Z ชี้ขึ้น หมุนตามเข็มจึงอ่านเป็นลบ ถ้าวางห่างแกนหมุน แกน x, y จะเห็นความเร่งสู่ศูนย์กลาง rω² และความเร่งเชิงสัมผัส rα</p>
+      <div class="card"><h3>MPU-6050 <small data-i18n="sen.mpuSub">ไจโร + ความเร่ง · I²C 0x68</small></h3>
+        <dl class="kv"><dt data-i18n="sen.gz">ไจโรแกน Z (ชี้ขึ้น)</dt><dd id="sGz">–</dd><dt data-i18n="sen.gzRaw">ค่าดิบ</dt><dd id="sGzRaw">–</dd><dt data-i18n="sen.rate">อัตราหมุนจริง</dt><dd id="sRate">–</dd><dt data-i18n="sen.acc">ความเร่ง x, y, z</dt><dd id="sAcc">–</dd><dt data-i18n="sen.imuT">อุณหภูมิในชิป</dt><dd id="sImuT">–</dd></dl>
+        <div class="row"><label for="gyroFs" data-i18n="sen.gyroFs">ช่วงวัดไจโร</label><select id="gyroFs"><option value="250" data-i18n="sen.gyro250">±250 °/วิ (131 LSB)</option><option value="500" data-i18n="sen.gyro500">±500 °/วิ</option><option value="1000" data-i18n="sen.gyro1000">±1000 °/วิ</option><option value="2000" data-i18n="sen.gyro2000">±2000 °/วิ</option></select></div>
+        <div class="row"><label for="dlpf" data-i18n="sen.dlpf">ตัวกรองความถี่ต่ำ (DLPF)</label><select id="dlpf"><option>260</option><option>184</option><option>94</option><option selected>44</option><option>21</option><option>10</option><option>5</option></select></div>
+        <div class="row"><label for="gyroBias" data-i18n="sen.gyroBias">ไบแอสไจโรตอนเริ่ม</label><output id="gyroBiasOut">1.2 °/วิ</output><input type="range" id="gyroBias" min="-5" max="5" step="0.1" value="1.2"></div>
+        <div class="row"><label for="imuR" data-i18n="sen.imuR">ระยะจากแกนหมุน</label><output id="imuROut">25 มม.</output><input type="range" id="imuR" min="0" max="60" step="1" value="25"></div>
+        <p class="note" data-i18n="sen.mpuNote">ไจโรแกน Z ชี้ขึ้น หมุนตามเข็มจึงอ่านเป็นลบ ถ้าวางห่างแกนหมุน แกน x, y จะเห็นความเร่งสู่ศูนย์กลาง rω² และความเร่งเชิงสัมผัส rα</p>
       </div>
-      <div class="card"><h3>HMC5883L <small>เข็มทิศ 3 แกน · I²C 0x1E</small></h3>
-        <dl class="kv"><dt>สนาม x, y, z</dt><dd id="sMag">–</dd><dt>ทิศจากเข็มทิศ</dt><dd id="sMagH">–</dd><dt>คลาดจากทิศจริง</dt><dd id="sMagE">–</dd></dl>
-        <div class="row"><label for="magHard">สนามแฝงจากตัวดาวเทียม (hard-iron)</label><output id="magHardOut">7 µT</output><input type="range" id="magHard" min="0" max="20" step="0.5" value="7"></div>
-        <div class="row"><label for="magCur">สนามจากกระแสสายไฟ</label><output id="magCurOut">1.5 µT/A</output><input type="range" id="magCur" min="0" max="6" step="0.1" value="1.5"></div>
-        <div class="row"><label for="earthH">สนามโลกแนวราบ</label><output id="earthHOut">40 µT</output><input type="range" id="earthH" min="20" max="50" step="1" value="40"></div>
-        <p class="note">ค่าสนามโลกตั้งไว้ใกล้เคียงประเทศไทย (แนวราบราว 40 µT แนวดิ่งราว 11 µT) ปรับได้ตามสถานที่จริง <span id="hmcWhere">ติดบนแขนอะลูมิเนียมด้านบน ห่างมอเตอร์และสายแบต</span> ใช้เกน 1090 LSB/G (10.9 ต่อ µT) อ่านได้ 75 ครั้งต่อวินาที ถ้าใช้โมดูล GY-271 รุ่นใหม่ซึ่งมักเป็นชิป QMC5883L (0x0D) ต้องเปลี่ยนรีจิสเตอร์ในโค้ด</p>
+      <div class="card"><h3>HMC5883L <small data-i18n="sen.magSub">เข็มทิศ 3 แกน · I²C 0x1E</small></h3>
+        <dl class="kv"><dt data-i18n="sen.mag">สนาม x, y, z</dt><dd id="sMag">–</dd><dt data-i18n="sen.magH">ทิศจากเข็มทิศ</dt><dd id="sMagH">–</dd><dt data-i18n="sen.magE">คลาดจากทิศจริง</dt><dd id="sMagE">–</dd></dl>
+        <div class="row"><label for="magHard" data-i18n="sen.magHard">สนามแฝงจากตัวดาวเทียม (hard-iron)</label><output id="magHardOut">7 µT</output><input type="range" id="magHard" min="0" max="20" step="0.5" value="7"></div>
+        <div class="row"><label for="magCur" data-i18n="sen.magCur">สนามจากกระแสสายไฟ</label><output id="magCurOut">1.5 µT/A</output><input type="range" id="magCur" min="0" max="6" step="0.1" value="1.5"></div>
+        <div class="row"><label for="earthH" data-i18n="sen.earthH">สนามโลกแนวราบ</label><output id="earthHOut">40 µT</output><input type="range" id="earthH" min="20" max="50" step="1" value="40"></div>
+        <p class="note"><span data-i18n="sen.magNotePre">ค่าสนามโลกตั้งไว้ใกล้เคียงประเทศไทย (แนวราบราว 40 µT แนวดิ่งราว 11 µT) ปรับได้ตามสถานที่จริง </span><span id="hmcWhere">ติดบนแขนอะลูมิเนียมด้านบน ห่างมอเตอร์และสายแบต</span><span data-i18n="sen.magNotePost"> ใช้เกน 1090 LSB/G (10.9 ต่อ µT) อ่านได้ 75 ครั้งต่อวินาที ถ้าใช้โมดูล GY-271 รุ่นใหม่ซึ่งมักเป็นชิป QMC5883L (0x0D) ต้องเปลี่ยนรีจิสเตอร์ในโค้ด</span></p>
       </div>
-      <div class="card"><h3>เซนเซอร์แสง 4 ด้าน <small id="adcInfo">ADC 10 บิต</small></h3>
+      <div class="card"><h3><span data-i18n="sen.sunTitle">เซนเซอร์แสง 4 ด้าน</span> <small id="adcInfo">ADC 10 บิต</small></h3>
         <div class="sun4" id="sun4"></div>
-        <dl class="kv"><dt>แสงเฉลี่ย</dt><dd id="sSunB">–</dd></dl>
-        <p class="note">แท่นนี้ไม่มีไฟจำลองดวงอาทิตย์ โฟโตไดโอดจึงอ่านได้แค่แสงจากไฟเพดานในห้อง ค่าทั้ง 4 ด้านใกล้กัน ต่างกันเล็กน้อยตามทิศที่หันไป</p>
+        <dl class="kv"><dt data-i18n="sen.sunAvg">แสงเฉลี่ย</dt><dd id="sSunB">–</dd></dl>
+        <p class="note" data-i18n="sen.sunNote">แท่นนี้ไม่มีไฟจำลองดวงอาทิตย์ โฟโตไดโอดจึงอ่านได้แค่แสงจากไฟเพดานในห้อง ค่าทั้ง 4 ด้านใกล้กัน ต่างกันเล็กน้อยตามทิศที่หันไป</p>
       </div>
-      <div class="card"><h3>DS18B20 <small>อุณหภูมิในตัวดาวเทียม · 1-Wire</small></h3>
-        <dl class="kv"><dt>อุณหภูมิ (ละเอียด 0.0625 °C)</dt><dd id="sDs">–</dd></dl></div>
-      <div class="card"><h3>INA219 <small>กระแสและแรงดันแบต 2S · I²C 0x40</small></h3>
-        <dl class="kv"><dt>แรงดันแบต</dt><dd id="sV">–</dd><dt>กระแส</dt><dd id="sI">–</dd><dt>กำลังไฟฟ้า</dt><dd id="sP">–</dd><dt>ประจุคงเหลือ (3000 mAh)</dt><dd id="sSoc">–</dd><dt>ใช้งานได้อีกราว</dt><dd id="sRun">–</dd></dl></div>
+      <div class="card"><h3>DS18B20 <small data-i18n="sen.dsSub">อุณหภูมิในตัวดาวเทียม · 1-Wire</small></h3>
+        <dl class="kv"><dt data-i18n="sen.dsT">อุณหภูมิ (ละเอียด 0.0625 °C)</dt><dd id="sDs">–</dd></dl></div>
+      <div class="card"><h3>INA219 <small data-i18n="sen.inaSub">กระแสและแรงดันแบต 2S · I²C 0x40</small></h3>
+        <dl class="kv"><dt data-i18n="sen.inaV">แรงดันแบต</dt><dd id="sV">–</dd><dt data-i18n="sen.inaI">กระแส</dt><dd id="sI">–</dd><dt data-i18n="sen.inaP">กำลังไฟฟ้า</dt><dd id="sP">–</dd><dt data-i18n="sen.inaSoc">ประจุคงเหลือ (3000 mAh)</dt><dd id="sSoc">–</dd><dt data-i18n="sen.inaRun">ใช้งานได้อีกราว</dt><dd id="sRun">–</dd></dl></div>
       <div class="card"><h3>AS5600 <small id="encSub">เอนโค้เดอร์แม่เหล็กหลังมอเตอร์ · I²C 0x36</small></h3>
-        <dl class="kv"><dt id="encWhat">มุมแกนมอเตอร์ (12 บิต)</dt><dd id="sEnc">–</dd><dt>คลาดจากสเต็ปที่สั่ง</dt><dd id="sEncE">–</dd></dl></div>
+        <dl class="kv"><dt id="encWhat">มุมแกนมอเตอร์ (12 บิต)</dt><dd id="sEnc">–</dd><dt data-i18n="sen.encE">คลาดจากสเต็ปที่สั่ง</dt><dd id="sEncE">–</dd></dl></div>
       <div class="card"><h3>Pi Camera V2 <small>IMX219 8 MP · CSI</small></h3>
         <p class="note" id="sCam">มุมมองกว้าง 62.2° × 48.8° ภาพจากกล้องแสดงที่มุมล่างขวาของฉาก</p></div>
     </div>
@@ -348,31 +355,31 @@ footer a,.notes a{color:var(--cobalt)}
           <button data-board="rpi" aria-pressed="false">Raspberry Pi 4</button>
         </div>
         <p class="note" id="topNote">อีกสองบอร์ดจะย้ายไปอยู่ในดาวเทียมและสลับหน้าที่กันเอง</p>
-        <svg id="arch" viewBox="0 0 440 330" role="img" aria-label="ผังการเชื่อมต่อบอร์ดและเซนเซอร์"></svg>
+        <svg id="arch" viewBox="0 0 440 330" role="img" aria-label="ผังการเชื่อมต่อบอร์ดและเซนเซอร์" data-i18n-aria="arch"></svg>
       </div>
       <div class="grp" id="boardCards"></div>
       <div class="grp">
-        <h3>ลิงก์และบัส</h3>
+        <h3 data-i18n="brd.links">ลิงก์และบัส</h3>
         <dl class="kv" id="linkKv"></dl>
       </div>
       <div class="grp">
-        <h3>ตารางต่อสาย</h3>
+        <h3 data-i18n="brd.wiring">ตารางต่อสาย</h3>
         <p class="note" id="wtNote"></p>
         <div id="wireTable"></div>
       </div>
       <div class="grp">
         <h3 id="codeTopHead">โค้ดตัวอย่างสำหรับบอร์ดบนแท่น</h3>
         <p class="note" id="codeTopNote"></p>
-        <div class="btns"><button class="btn" data-copy="codeTop">คัดลอกโค้ด</button></div>
+        <div class="btns"><button class="btn" data-copy="codeTop" data-i18n="brd.copy">คัดลอกโค้ด</button></div>
         <pre><code id="codeTop"></code></pre>
-        <h3>โค้ดตัวอย่างสำหรับบอร์ดอ่านเซนเซอร์</h3>
+        <h3 data-i18n="brd.codeHub">โค้ดตัวอย่างสำหรับบอร์ดอ่านเซนเซอร์</h3>
         <p class="note" id="codeHubNote"></p>
-        <div class="btns"><button class="btn" data-copy="codeHub">คัดลอกโค้ด</button></div>
+        <div class="btns"><button class="btn" data-copy="codeHub" data-i18n="brd.copy">คัดลอกโค้ด</button></div>
         <pre><code id="codeHub"></code></pre>
         <div id="wheelCode" hidden>
           <h3 id="codeWheelHead">โค้ดตัวอย่างสำหรับบอร์ดที่หมุนล้อ</h3>
           <p class="note" id="codeWheelNote"></p>
-          <div class="btns"><button class="btn" data-copy="codeWheel">คัดลอกโค้ด</button></div>
+          <div class="btns"><button class="btn" data-copy="codeWheel" data-i18n="brd.copy">คัดลอกโค้ด</button></div>
           <pre><code id="codeWheel"></code></pre>
         </div>
       </div>
@@ -380,19 +387,19 @@ footer a,.notes a{color:var(--cobalt)}
   </aside>
 </section>
 
-<section class="charts" aria-label="กราฟ">
+<section class="charts" aria-label="กราฟ" data-i18n-aria="charts">
   <div class="head">
     <div class="tabs" role="tablist" id="chTabs">
-      <button class="tab" role="tab" aria-selected="true" data-chart="att">ทิศและมุม</button>
-      <button class="tab" role="tab" aria-selected="false" data-chart="mot">มอเตอร์</button>
-      <button class="tab" role="tab" aria-selected="false" data-chart="scope">สโคปขดลวด</button>
-      <button class="tab" role="tab" aria-selected="false" data-chart="sen">เซนเซอร์</button>
+      <button class="tab" role="tab" aria-selected="true" data-chart="att" data-i18n="ch.att">ทิศและมุม</button>
+      <button class="tab" role="tab" aria-selected="false" data-chart="mot" data-i18n="ch.mot">มอเตอร์</button>
+      <button class="tab" role="tab" aria-selected="false" data-chart="scope" data-i18n="ch.scope">สโคปขดลวด</button>
+      <button class="tab" role="tab" aria-selected="false" data-chart="sen" data-i18n="ch.sen">เซนเซอร์</button>
     </div>
-    <select id="win" aria-label="ช่วงเวลาที่แสดง">
-      <option value="5">5 วิ</option><option value="10">10 วิ</option><option value="20" selected>20 วิ</option>
+    <select id="win" aria-label="ช่วงเวลาที่แสดง" data-i18n-aria="win">
+      <option value="5" data-i18n="ch.w5">5 วิ</option><option value="10" data-i18n="ch.w10">10 วิ</option><option value="20" selected data-i18n="ch.w20">20 วิ</option>
     </select>
-    <select id="scopeWin" aria-label="ช่วงเวลาสโคป" hidden>
-      <option value="0.005">5 มิลลิวิ</option><option value="0.02" selected>20 มิลลิวิ</option><option value="0.05">50 มิลลิวิ</option><option value="0.2">200 มิลลิวิ</option>
+    <select id="scopeWin" aria-label="ช่วงเวลาสโคป" data-i18n-aria="scopeWin" hidden>
+      <option value="0.005" data-i18n="ch.sw5">5 มิลลิวิ</option><option value="0.02" selected data-i18n="ch.sw20">20 มิลลิวิ</option><option value="0.05" data-i18n="ch.sw50">50 มิลลิวิ</option><option value="0.2" data-i18n="ch.sw200">200 มิลลิวิ</option>
     </select>
   </div>
   <div class="fig" id="chartWrap"><canvas id="chart"></canvas></div>
@@ -401,34 +408,34 @@ footer a,.notes a{color:var(--cobalt)}
 
 <section class="notes">
   <div>
-    <h2>ระบบทำงานต่อกันอย่างไร</h2>
+    <h2 data-i18n="notes.sysTitle">ระบบทำงานต่อกันอย่างไร</h2>
     <p id="sys1"></p>
     <p id="sys2"></p>
   </div>
   <div>
-    <h2>สมการหลักที่ใช้</h2>
+    <h2 data-i18n="notes.eqTitle">สมการหลักที่ใช้</h2>
     <span class="eq">v = R·i + L·di/dt ∓ K<sub>m</sub>·ω·sin/cos(50θ)</span>
     <span class="eq">τ = K<sub>m</sub>(−i<sub>A</sub> sin 50θ + i<sub>B</sub> cos 50θ) − τ<sub>d</sub> sin 200θ</span>
     <span class="eq" id="eqSling">J<sub>c</sub>·α<sub>c</sub> = k(φ − θ<sub>c</sub>) + c(ω<sub>φ</sub> − ω<sub>c</sub>) + τ<sub>ลม</sub></span>
     <span class="eq" id="eqRw1" hidden>J<sub>c</sub>·α<sub>c</sub> = −τ<sub>ล้อ</sub> − k·θ<sub>c</sub> − c·ω<sub>c</sub> + τ<sub>ลม</sub></span>
     <span class="eq" id="eqRw2" hidden>J<sub>w</sub>(α<sub>c</sub> + α<sub>ล้อ</sub>) = τ<sub>ล้อ</sub> = τ<sub>มอเตอร์</sub> − τ<sub>เสียดทาน</sub></span>
-    <p>ไดรเวอร์คุมกระแสได้ไม่เกินแรงดันแหล่งจ่าย ที่รอบสูงแรงเคลื่อนย้อนกลับกับค่าเหนี่ยวนำจะกินแรงดันจนกระแสลด แรงบิดจึงตกและสเต็ปหลุดได้</p>
+    <p data-i18n="notes.eqNote">ไดรเวอร์คุมกระแสได้ไม่เกินแรงดันแหล่งจ่าย ที่รอบสูงแรงเคลื่อนย้อนกลับกับค่าเหนี่ยวนำจะกินแรงดันจนกระแสลด แรงบิดจึงตกและสเต็ปหลุดได้</p>
   </div>
   <div>
-    <h2>ค่าที่เป็นการประมาณ</h2>
+    <h2 data-i18n="notes.estTitle">ค่าที่เป็นการประมาณ</h2>
     <ul>
-      <li>สเปกมอเตอร์และไดรเวอร์ใช้ค่าตามแคตตาล็อกทั่วไป</li>
-      <li>อัตราสเต็ปสูงสุดและการสั่นของจังหวะพัลส์ขึ้นกับโค้ดจริงของแต่ละบอร์ด</li>
-      <li>ค่า η ของสลิงตีเกลียว สนามแฝงในตัวดาวเทียม และกำลังไฟของบอร์ด</li>
-      <li>ไม่ได้จำลองการแกว่งด้านข้างแบบลูกตุ้มและระยะคลอนของเกียร์</li>
-      <li>ล้อเหล็ก Ø70 × 8 มม. (J ราว 1.5 × 10⁻⁴ kg·m²) และแรงเสียดทานในลูกปืนมอเตอร์เป็นค่าประมาณ</li>
+      <li data-i18n="notes.est1">สเปกมอเตอร์และไดรเวอร์ใช้ค่าตามแคตตาล็อกทั่วไป</li>
+      <li data-i18n="notes.est2">อัตราสเต็ปสูงสุดและการสั่นของจังหวะพัลส์ขึ้นกับโค้ดจริงของแต่ละบอร์ด</li>
+      <li data-i18n="notes.est3">ค่า η ของสลิงตีเกลียว สนามแฝงในตัวดาวเทียม และกำลังไฟของบอร์ด</li>
+      <li data-i18n="notes.est4">ไม่ได้จำลองการแกว่งด้านข้างแบบลูกตุ้มและระยะคลอนของเกียร์</li>
+      <li data-i18n="notes.est5">ล้อเหล็ก Ø70 × 8 มม. (J ราว 1.5 × 10⁻⁴ kg·m²) และแรงเสียดทานในลูกปืนมอเตอร์เป็นค่าประมาณ</li>
     </ul>
   </div>
 </section>
 <footer>
-  <p>โมเดล 3D ดาวเทียม: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> โดย Juliano85 สัญญาอนุญาต CC BY-NC-SA (ใช้แบบไม่แสวงหากำไร) แปลงจากไฟล์ STL ต้นฉบับมาประกอบตามรูยึดสกรู</p>
-  <p>ภาพบอร์ด: Arduino Uno R3 จาก <a href="https://github.com/arduino/docs-content">Arduino Documentation</a> (CC BY-SA 4.0) · ESP32-DevKitC V4 จาก <a href="https://github.com/espressif/esp-dev-kits">เอกสาร Espressif</a> (CC BY-SA 4.0) · Raspberry Pi 4, GY-521, A4988, DRV8825, LM2596, โฟโตไดโอด, เบรดบอร์ดเล็ก และ HC-05 จาก <a href="https://github.com/fritzing/fritzing-parts">Fritzing parts</a> (CC BY-SA 3.0) · HMC5883L, INA219 และ AS5600 จาก <a href="https://github.com/adafruit/Fritzing-Library">Adafruit Fritzing Library</a> (CC BY-SA 3.0) ภาพถูกครอป ลบพื้นหลัง และลบตัวเลขชี้ส่วนในภาพ ESP32</p>
-  <p>โมเดลชิ้นส่วน 3 มิติ (ขาเสียบ ซ็อกเก็ต แจ็กไฟ ช่อง micro-USB, RJ45 ตัวเก็บประจุ คริสตัล ชิป DIP/SOT/TO ขดลวด ตัวต้านทานปรับค่า เทอร์มินัล และรางถ่าน 18650) จาก <a href="https://github.com/KiCad/kicad-packages3D">KiCad 3D models</a> (CC BY-SA 4.0) แปลงเป็นเมชพร้อมสี ไฟล์ textures.js และ parts3d.js ของหน้านี้เผยแพร่ภายใต้ CC BY-SA 4.0 ส่วนที่ไม่มีโมเดลเปิดให้ใช้ (ช่อง USB-B, USB-A, micro-HDMI, USB-C, แจ็กเสียง, TMC2209, กล้อง Pi, ตัวมอเตอร์ แท่น แหล่งจ่ายไฟ หัวปลั๊ก และเส้นสาย) ทำเป็นรูปทรงอย่างง่าย · แสดงผลด้วย three.js</p>
+  <p data-i18n-html="foot.p1">โมเดล 3D ดาวเทียม: <a href="https://www.thingiverse.com/thing:4249498">Universal 2U Cubesat</a> โดย Juliano85 สัญญาอนุญาต CC BY-NC-SA (ใช้แบบไม่แสวงหากำไร) แปลงจากไฟล์ STL ต้นฉบับมาประกอบตามรูยึดสกรู</p>
+  <p data-i18n-html="foot.p2">ภาพบอร์ด: Arduino Uno R3 จาก <a href="https://github.com/arduino/docs-content">Arduino Documentation</a> (CC BY-SA 4.0) · ESP32-DevKitC V4 จาก <a href="https://github.com/espressif/esp-dev-kits">เอกสาร Espressif</a> (CC BY-SA 4.0) · Raspberry Pi 4, GY-521, A4988, DRV8825, LM2596, โฟโตไดโอด, เบรดบอร์ดเล็ก และ HC-05 จาก <a href="https://github.com/fritzing/fritzing-parts">Fritzing parts</a> (CC BY-SA 3.0) · HMC5883L, INA219 และ AS5600 จาก <a href="https://github.com/adafruit/Fritzing-Library">Adafruit Fritzing Library</a> (CC BY-SA 3.0) ภาพถูกครอป ลบพื้นหลัง และลบตัวเลขชี้ส่วนในภาพ ESP32</p>
+  <p data-i18n-html="foot.p3">โมเดลชิ้นส่วน 3 มิติ (ขาเสียบ ซ็อกเก็ต แจ็กไฟ ช่อง micro-USB, RJ45 ตัวเก็บประจุ คริสตัล ชิป DIP/SOT/TO ขดลวด ตัวต้านทานปรับค่า เทอร์มินัล และรางถ่าน 18650) จาก <a href="https://github.com/KiCad/kicad-packages3D">KiCad 3D models</a> (CC BY-SA 4.0) แปลงเป็นเมชพร้อมสี ไฟล์ textures.js และ parts3d.js ของหน้านี้เผยแพร่ภายใต้ CC BY-SA 4.0 ส่วนที่ไม่มีโมเดลเปิดให้ใช้ (ช่อง USB-B, USB-A, micro-HDMI, USB-C, แจ็กเสียง, TMC2209, กล้อง Pi, ตัวมอเตอร์ แท่น แหล่งจ่ายไฟ หัวปลั๊ก และเส้นสาย) ทำเป็นรูปทรงอย่างง่าย · แสดงผลด้วย three.js</p>
 </footer>
 </main>
 
@@ -439,6 +446,7 @@ footer a,.notes a{color:var(--cobalt)}
 <script src="textures.js"></script>
 <script src="parts3d.js"></script>
 <script src="sim.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

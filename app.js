@@ -1,12 +1,13 @@
 /* app.js — 3D scene, controls, charts and board/sensor panels for the CubeSat rig simulator */
 {
   'use strict';
-  const CS = window.CubeSim, THREE = window.THREE;
+  const CS = window.CubeSim, THREE = window.THREE, I18N = window.I18N;
+  const T = (k, ...a) => I18N.t(k, ...a);
   const $ = id => document.getElementById(id);
   const fx = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '–');
   const sgn = (v, d = 1) => (Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) : '–');
   const D2R = CS.D2R, R2D = CS.R2D, TAU = CS.TAU;
-  const compass = d => { const n = ['เหนือ', 'ตะวันออกเฉียงเหนือ', 'ตะวันออก', 'ตะวันออกเฉียงใต้', 'ใต้', 'ตะวันตกเฉียงใต้', 'ตะวันตก', 'ตะวันตกเฉียงเหนือ']; return n[Math.round(CS.wrap360(d) / 45) % 8]; };
+  const compass = d => { const n = T('compass'); return n[Math.round(CS.wrap360(d) / 45) % 8]; };
 
   // ------------------------------------------------------------------ settings memory
   const KEY = 'cubesat-rig-v2';                     // v2: two ways of turning the CubeSat (reaction wheel / sling)
@@ -927,12 +928,11 @@
     g.strokeStyle = dk ? 'rgba(255,255,255,0.06)' : 'rgba(0,20,60,0.10)'; g.lineWidth = 3; g.strokeRect(0, 0, 512, 512);
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); return t;
   }
-  const WALLS = [['N', 'ทิศเหนือ', 0], ['E', 'ทิศตะวันออก', 90], ['S', 'ทิศใต้', 180], ['W', 'ทิศตะวันตก', 270]];
   function buildRoom() {
     const R = 2.6, H = 2.8;
     floorMat = new THREE.MeshStandardMaterial({ map: floorTex(), roughness: 0.85 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, 2 * R), floorMat); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    WALLS.forEach(([l, s, d], i) => {
+    T('walls').forEach(([l, s, d]) => {
       const m = new THREE.MeshStandardMaterial({ map: wallTex(l, s, d), roughness: 0.95 }); wallMats.push(m);
       const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * R, H), m); w.receiveShadow = true;
       const a = d * D2R; w.position.set(Math.sin(a) * R, H / 2, -Math.cos(a) * R); w.rotation.y = -a; scene.add(w);
@@ -942,7 +942,7 @@
   }
   function retheme() {
     if (!has3D) return;
-    WALLS.forEach(([l, s, d], i) => { wallMats[i].map.dispose(); wallMats[i].map = wallTex(l, s, d); wallMats[i].needsUpdate = true; });
+    T('walls').forEach(([l, s, d], i) => { wallMats[i].map.dispose(); wallMats[i].map = wallTex(l, s, d); wallMats[i].needsUpdate = true; });
     roseMat.map.dispose(); roseMat.map = roseTex(); roseMat.needsUpdate = true;
     floorMat.map.dispose(); floorMat.map = floorTex(); floorMat.needsUpdate = true;
   }
@@ -1188,18 +1188,18 @@
   const LBL = [            // text, object, offset (m), tab, show-when, near (true = only close to the cube)
     ['NEMA17 + AS5600', () => rigParts.as5600, [0, 0.02, 0], 'mot', () => !sim.rw, false],
     [() => CS.BOARDS[sim.roles.top].short + ' + ' + sim.P.driver, () => rigParts.tmc, [-0.04, 0.03, 0], 'brd', () => !sim.rw, false],
-    [() => CS.BOARDS[sim.roles.top].short + ' (สถานีภาคพื้น)', () => slots.top, [0, 0.045, 0], 'brd', () => sim.rw, false],
-    [() => 'ล้อปฏิกิริยา NEMA17 + ' + sim.P.driver, () => rigParts.flywheel, [0, 0.014, 0], 'mot', () => sim.rw, false],
-    ['สลิง (ธงฟ้าบอกการบิด)', () => rigParts.flags[1].g, [0.03, 0.03, 0], 'wire', null, false],
+    [() => CS.BOARDS[sim.roles.top].short + ' (' + T('lblGround') + ')', () => slots.top, [0, 0.045, 0], 'brd', () => sim.rw, false],
+    [() => T('lblWheel') + ' NEMA17 + ' + sim.P.driver, () => rigParts.flywheel, [0, 0.014, 0], 'mot', () => sim.rw, false],
+    [() => T('lblSling'), () => rigParts.flags[1].g, [0.03, 0.03, 0], 'wire', null, false],
     ['CubeSat 2U', () => cube, [0, 0.15, 0], 'sen', () => !sim.rw, 'far'],
     ['CubeSat 2U', () => cube, [0, 0.25, 0], 'sen', () => sim.rw, 'far'],
     [() => CS.BOARDS[sim.roles.obc].short + ' (OBC)', () => slots.upper, [0, 0.03, 0], 'brd', null, true],
-    [() => CS.BOARDS[sim.roles.hub].short + ' (อ่านเซนเซอร์)', () => slots.lower, [0, 0.024, 0], 'brd', null, true],
+    [() => CS.BOARDS[sim.roles.hub].short + ' (' + T('lblHub') + ')', () => slots.lower, [0, 0.024, 0], 'brd', null, true],
     ['MPU-6050', () => rigParts.imu, [0, 0.004, 0], 'sen', null, true],
     ['HMC5883L', () => rigParts.mag, [0, 0.012, 0], 'sen', null, true],
     ['Pi Camera V2', () => rigParts.piCam, [0, 0.016, 0], 'sen', () => sim.camOn, true],
-    ['แบต 2S + INA219', () => rigParts.battery, [0, 0.004, 0], 'sen', null, true],
-    ['เซนเซอร์แสง', () => sunFaces[0], [0, -0.012, 0], 'sen', null, true]
+    [() => T('lblBat'), () => rigParts.battery, [0, 0.004, 0], 'sen', null, true],
+    [() => T('lblSun'), () => sunFaces[0], [0, -0.012, 0], 'sen', null, true]
   ];
   function buildLabels() {
     const host = $('labels'); host.innerHTML = '';
@@ -1243,7 +1243,7 @@
       renderer.render(scene, piCam); renderer.setScissorTest(false);
       tag.style.display = ''; tag.style.left = (x + 4) + 'px'; tag.style.top = (h - y - ih + 4) + 'px';
       const hd = Math.round(CS.wrap360(sim.S.thc * R2D)) % 360;
-      tag.textContent = iw < 220 ? 'กล้อง · ' + hd + '°' : 'Pi Camera V2 · หันไปทิศ ' + hd + '°';
+      tag.textContent = iw < 220 ? T('camShort', hd) : T('camLong', hd);
       no.style.display = 'none';
     } else {
       tag.style.display = 'none'; no.style.display = 'grid';
@@ -1258,58 +1258,39 @@
     if (name === 'brd') renderBoards();
     if (name === 'mot') drawTorque();
   }
-  const MODE_NOTE = {
-    pos: 'สั่งมุมหัวแขวนตรง ๆ จากสถานีภาคพื้น ดาวเทียมไม่ได้คุมเอง สลิงจึงแกว่งบิดตามธรรมชาติ',
-    orbit: 'มอเตอร์หมุนต่อเนื่อง 1 รอบเท่ากับ 1 รอบวงโคจร ใช้ดูไจโร เข็มทิศ และภาพกล้องเปลี่ยนไปตามวงโคจร',
-    hold: 'OBC รวมค่าไจโรกับเข็มทิศเป็นทิศโดยประมาณ คำนวณ PID แล้วส่งมุมใหม่ขึ้นไปให้บอร์ดบนแท่น',
-    off: 'ปลดไดรเวอร์ ไม่มีกระแสในขดลวด'
-  };
-  const MODE_NOTE_RW = {
-    pos: () => `สั่งล้อหมุนสวนไป ${fx(sim.ratio, 1)} เท่าของมุมที่ต้องการแบบวงเปิด ไม่ใช้เซนเซอร์ ดาวเทียมจึงคลาดได้จากแรงบิดของสายแขวนและแรงเสียดทานในมอเตอร์`,
-    orbit: () => 'OBC คุมให้ดาวเทียมหมุนครบ 1 รอบต่อคาบวงโคจร ล้อหมุนสวนทางด้วยความเร็วเกือบคงที่ ใช้ดูไจโร เข็มทิศ และภาพกล้องเปลี่ยนไปตามวงโคจร',
-    hold: () => 'OBC รวมค่าไจโรกับเข็มทิศเป็นทิศโดยประมาณ คำนวณ PID เป็นความเร่งที่ดาวเทียมต้องการ แล้วสั่งความเร็วล้อในดาวเทียมเองโดยตรง',
-    off: () => 'ปลดไดรเวอร์ล้อ ไม่มีกระแสในขดลวด'
-  };
   function showMode() {
     const m = sim.S.mode === 'calmag' || sim.S.mode === 'calgyro' ? 'hold' : sim.S.mode;
     document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     document.querySelectorAll('#tab-ctl [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(m); });
-    $('modeNote').textContent = sim.rw ? (MODE_NOTE_RW[m] ? MODE_NOTE_RW[m]() : '') : MODE_NOTE[m] || '';
+    $('modeNote').textContent = sim.rw ? (T('modeNoteRw.' + m, fx(sim.ratio, 1)) || '') : (T('modeNote.' + m) || '');
   }
   const stepKey = () => sim.rw ? (sim.roles.obc === 'esp32' ? 'esp32' : sim.roles.hub) : sim.roles.top;   // board that makes the STEP pulses
   // all the words and controls that depend on how the CubeSat is turned
   function applyMethodUI() {
     const rw = sim.rw, B = CS.BOARDS, tx = (id, t) => { const el = $(id); if (el) el.textContent = t; };
     document.querySelectorAll('#actSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.act === sim.P.act)));
-    tx('actNote', rw ? `NEMA17 ตั้งอยู่บนหัวดาวเทียม หมุนล้อเหล็ก Ø70 มม. ตามหลักอนุรักษ์โมเมนตัมเชิงมุม ล้อหมุนทางหนึ่ง ดาวเทียมหมุนสวนอีกทาง ล้อต้องหมุนราว ${fx(sim.ratio, 1)} รอบ ดาวเทียมจึงหมุน 1 รอบ สายด้านบนแขวนกับลูกหมุนกันบิด มีไว้รับน้ำหนักอย่างเดียว ไดรเวอร์และมอเตอร์ใช้ไฟจากแบต 2S ในดาวเทียม`
-      : 'แบบเดิม: NEMA17 อยู่บนคานด้านบน บิดหัวสลิง สลิงบิดแล้วส่งแรงบิดลงไปหมุนดาวเทียม ไดรเวอร์ใช้ไฟ 24 V จากแหล่งจ่ายบนพื้น');
-    tx('modePos', rw ? 'หมุนล้อแบบวงเปิด' : 'ตั้งมุมหัวแขวน');
-    tx('lblTopTarget', rw ? 'มุมดาวเทียมที่ต้องการ' : 'มุมหัวแขวนเป้าหมาย');
-    tx('orbitNote', rw ? `วงโคจรแบบ ISS ใช้เวลาราว 92 นาทีต่อรอบ ในแท่นนี้ย่อเวลาให้ดาวเทียมหมุนครบรอบตามคาบที่ตั้ง เหมือนหน้ากล้องที่หันลงโลกตลอดวงโคจร ล้อต้องหมุนสวนราว ${fx(sim.ratio * 60 / sim.P.orbitT, 1)} รอบ/นาที`
-      : 'วงโคจรแบบ ISS ใช้เวลาราว 92 นาทีต่อรอบ ในแท่นนี้ย่อเวลาให้หัวแขวนหมุนครบรอบตามคาบที่ตั้ง ดาวเทียมจึงหมุนตามช้า ๆ เหมือนหน้ากล้องที่หันลงโลกตลอดวงโคจร');
-    tx('offNote', rw ? 'ไดรเวอร์ปิด (EN = HIGH) ไม่มีกระแสในขดลวด ล้อยังมีโมเมนตัมค้างอยู่ แรงเสียดทานในลูกปืนกับแรงบิดค้าง (detent) จะค่อย ๆ ถ่ายโมเมนตัมกลับไปที่ตัวดาวเทียม ดาวเทียมจึงหมุนไปทางเดียวกับล้อจนหมุนไปด้วยกัน แล้วสายแขวนค่อย ๆ ดึงกลับ'
-      : 'ไดรเวอร์ปิด (EN = HIGH) ไม่มีกระแสในขดลวด ถ้าสลิงบิดค้างอยู่ แรงบิดสลิงต้องชนะแรงบิดค้าง (detent) ของมอเตอร์ก่อน แกนถึงจะคลายตัว พอเปิดไดรเวอร์อีกครั้ง โรเตอร์จะดีดเข้าตำแหน่งเฟสที่ใกล้ที่สุด');
-    tx('kPhi', rw ? 'ดาวเทียมหมุน' : 'หัวแขวน φ'); tx('kRpm', rw ? 'ล้อ' : 'มอเตอร์');
-    tx('viewHead', rw ? 'ล้อปฏิกิริยา' : 'หัวแขวน');
+    tx('actNote', rw ? T('actNoteRw', fx(sim.ratio, 1)) : T('actNoteSling'));
+    tx('modePos', rw ? T('modePosRw') : T('modePosSling'));
+    tx('lblTopTarget', rw ? T('lblTargetRw') : T('lblTargetSling'));
+    tx('orbitNote', rw ? T('orbitNoteRw', fx(sim.ratio * 60 / sim.P.orbitT, 1)) : T('orbitNoteSling'));
+    tx('offNote', rw ? T('offNoteRw') : T('offNoteSling'));
+    tx('kPhi', rw ? T('kPhiRw') : T('kPhiSling')); tx('kRpm', rw ? T('kRpmRw') : T('kRpmSling'));
+    tx('viewHead', rw ? T('viewHeadRw') : T('viewHeadSling'));
     $('VsRow').hidden = rw; $('gearRow').hidden = rw; $('rwMotNote').hidden = !rw;
-    tx('lblVmax', rw ? 'ความเร็วล้อสูงสุด (โหมดวงเปิด)' : 'ความเร็วสูงสุดที่หัวแขวน');
-    tx('rwMotNote', `มอเตอร์ล้อขับตรงไม่มีเกียร์ ใช้ไฟจากแบต 2S (7.4–8.4 V) ผ่าน INA219 แรงดันต่ำกว่า 24 V แรงบิดที่รอบสูงจึงตกเร็วกว่า ในโหมดป้อนกลับ OBC จำกัดความเร็วล้อไว้ที่ ${Math.round(sim.wMax * 60 / TAU)} รอบ/นาที`);
-    tx('slingNote', rw ? 'วิธีล้อปฏิกิริยาต้องการสายที่บิดน้อยที่สุด เพราะแรงบิดจากสายดึงดาวเทียมกลับตลอดเวลา ล้อต้องเร่งสู้ไปเรื่อย ๆ จนถึงความเร็วสูงสุด สาย PE ถัก 0.3 มม. แขวนกับลูกหมุนกันบิดใต้คานจึงเหมาะ วัด k ของจริงได้โดยจับเวลาแกว่งบิด 10 รอบ หาคาบ T แล้วคิด k = 4π²J / T²'
-      : 'สลิงตีเกลียวบิดง่ายกว่าลวดตันมาก ค่า η = 0.12 ในที่นี้เป็นค่าประมาณ วัดของจริงได้โดยจับเวลาแกว่งบิด 10 รอบ หาคาบ T แล้วคิด k = 4π²J / T²');
-    tx('hmcWhere', rw ? 'ติดบนขาพลาสติกใต้ดาวเทียม ห่างแม่เหล็กของมอเตอร์ล้อราว 25 ซม.' : 'ติดบนแขนอะลูมิเนียมด้านบน ห่างมอเตอร์และสายแบต');
-    tx('encSub', rw ? 'ใต้มอเตอร์ล้อ · I²C 0x36' : 'เอนโค้เดอร์แม่เหล็กหลังมอเตอร์ · I²C 0x36');
-    tx('encWhat', rw ? 'มุมล้อเทียบตัวดาวเทียม (12 บิต)' : 'มุมแกนมอเตอร์ (12 บิต)');
-    tx('topHead', rw ? 'บอร์ดสถานีภาคพื้นบนแท่น' : 'บอร์ดที่คุมมอเตอร์บนแท่น');
+    tx('lblVmax', rw ? T('lblVmaxRw') : T('lblVmaxSling'));
+    tx('rwMotNote', T('rwMotNote', Math.round(sim.wMax * 60 / TAU)));
+    tx('slingNote', rw ? T('slingNoteRw') : T('slingNoteSling'));
+    tx('hmcWhere', rw ? T('hmcWhereRw') : T('hmcWhereSling'));
+    tx('encSub', rw ? T('encSubRw') : T('encSubSling'));
+    tx('encWhat', rw ? T('encWhatRw') : T('encWhatSling'));
+    tx('topHead', rw ? T('topHeadRw') : T('topHeadSling'));
     const sk = stepKey();
-    tx('topNote', rw ? `อีกสองบอร์ดอยู่ในดาวเทียม ${B[sk].short} ${sk === sim.roles.obc ? '(OBC)' : '(บอร์ดอ่านเซนเซอร์)'} เป็นตัวสร้างพัลส์ให้ไดรเวอร์ล้อ` : 'อีกสองบอร์ดจะย้ายไปอยู่ในดาวเทียมและสลับหน้าที่กันเอง');
-    tx('wtNote', rw ? 'ตรงกับสายในภาพ 3 มิติ สายไปไดรเวอร์ล้อรวมเป็นกลุ่มขึ้นทางด้านซ้ายของโครง ผ่านช่องในแผ่นฐานไปบัดกรีใต้แผ่นวงจรไดรเวอร์ สาย AS5600 ลงทางรูกลางใต้มอเตอร์ สาย HMC5883L ออกทางช่องข้างของแผ่นล่าง'
-      : 'ตรงกับสายในภาพ 3 มิติ บนแท่นใช้สายจัมเปอร์หัว Dupont ผ่านเบรดบอร์ดเล็ก ในดาวเทียมใช้สายบัดกรีและหัว Dupont รวมกลุ่มด้วยท่อหด');
-    tx('codeTopHead', rw ? 'โค้ดตัวอย่างสำหรับสถานีภาคพื้นบนแท่น' : 'โค้ดตัวอย่างสำหรับบอร์ดบนแท่น');
+    tx('topNote', rw ? T('topNoteRw', B[sk].short, sk === sim.roles.obc) : T('topNoteSling'));
+    tx('wtNote', rw ? T('wtNoteRw') : T('wtNoteSling'));
+    tx('codeTopHead', rw ? T('codeTopHeadRw') : T('codeTopHeadSling'));
     $('wheelCode').hidden = !rw;
-    tx('sys1', rw ? 'บอร์ดในดาวเทียมส่งพัลส์ STEP/DIR ให้ไดรเวอร์บนหัวดาวเทียม ไดรเวอร์คุมกระแสสองเฟส มอเตอร์เร่งล้อเหล็ก แรงบิดเดียวกันดันตัวมอเตอร์ซึ่งยึดกับดาวเทียมไปทางตรงข้าม ดาวเทียมจึงหมุนสวนกับล้อ สายด้านบนแค่รับน้ำหนัก'
-      : 'บอร์ดบนแท่นส่งพัลส์ STEP/DIR ให้ไดรเวอร์ ไดรเวอร์คุมกระแสสองเฟสตามมุมไมโครสเต็ป สนามแม่เหล็กดึงโรเตอร์ตาม แกนหมุนหัวสลิง สลิงบิดแล้วส่งแรงบิดลงไปที่ดาวเทียม');
-    tx('sys2', rw ? 'บอร์ดอ่านเซนเซอร์ส่งแพ็กเก็ตทางซีเรียลให้ OBC แล้ว OBC รวมค่าไจโรกับเข็มทิศ คำนวณ PID แล้วสั่งความเร็วล้อภายในดาวเทียมเลย ลิงก์ไร้สายใช้แค่รับคำสั่งจากสถานีภาคพื้นและส่งข้อมูลกลับ'
-      : 'ในดาวเทียม บอร์ดอ่านเซนเซอร์ส่งแพ็กเก็ตทางซีเรียลให้ OBC แล้ว OBC รวมค่าไจโรกับเข็มทิศ คำนวณ PID และส่งมุมใหม่กลับขึ้นไปทางลิงก์ไร้สาย');
+    tx('sys1', rw ? T('sys1Rw') : T('sys1Sling'));
+    tx('sys2', rw ? T('sys2Rw') : T('sys2Sling'));
     $('eqSling').hidden = rw; $('eqRw1').hidden = !rw; $('eqRw2').hidden = !rw;
     kdHint(); showMode();
   }
@@ -1339,24 +1320,24 @@
   function bindAll() {
     binds = [
       bindRange('topTarget', 'topTarget', v => sgn(v, 0) + '°'),
-      bindRange('orbitT', 'orbitT', v => v + ' วิ', () => applyMethodUI()),
+      bindRange('orbitT', 'orbitT', v => v + ' ' + T('sec'), () => applyMethodUI()),
       bindRange('headingRef', 'headingRef', v => v + '° (' + compass(v) + ')'),
-      bindRange('kp', 'kp', v => fx(v, 2)), bindRange('ki', 'ki', v => fx(v, 2)), bindRange('kd', 'kd', v => fx(v, 1) + ' วิ', kdHint), bindRange('cfTau', 'cfTau', v => fx(v, 1) + ' วิ'),
+      bindRange('kp', 'kp', v => fx(v, 2)), bindRange('ki', 'ki', v => fx(v, 2)), bindRange('kd', 'kd', v => fx(v, 1) + ' ' + T('sec'), kdHint), bindRange('cfTau', 'cfTau', v => fx(v, 1) + ' ' + T('sec')),
       bindRange('air', 'air', v => fx(v * 1000, 2) + ' mN·m'),
-      bindRange('Ipk', 'Ipk', v => { const mx = CS.DRIVERS[sim.P.driver].Ipk; return v > mx ? fx(mx, 2) + ' A (ไดรเวอร์จำกัด)' : fx(v, 2) + ' A (rms ' + fx(v / Math.SQRT2, 2) + ')'; }, motorChanged),
-      bindRange('vmax', 'vmax', v => v + ' °/วิ', motorChanged), bindRange('amax', 'amax', v => v + ' °/วิ²'),
+      bindRange('Ipk', 'Ipk', v => { const mx = CS.DRIVERS[sim.P.driver].Ipk; return v > mx ? fx(mx, 2) + ' A (' + T('drvLimit') + ')' : fx(v, 2) + ' A (rms ' + fx(v / Math.SQRT2, 2) + ')'; }, motorChanged),
+      bindRange('vmax', 'vmax', v => v + ' ' + T('degPerSec'), motorChanged), bindRange('amax', 'amax', v => v + ' ' + T('degPerSec2')),
       bindRange('ihold', 'ihold', v => Math.round(v * 100) + '%'),
-      bindRange('wd', 'wd', v => fx(v, 2) + ' มม.', updateGeometry), bindRange('wl', 'wl', v => fx(v, 2) + ' ม.', updateGeometry),
-      bindRange('zeta', 'zeta', v => fx(v, 3)), bindRange('mass', 'mass', v => fx(v, 2) + ' กก.', () => applyMethodUI()),
-      bindRange('gyroBias', 'gyroBias', v => sgn(v, 1) + ' °/วิ'), bindRange('imuR', 'imuR', v => v + ' มม.'),
+      bindRange('wd', 'wd', v => fx(v, 2) + ' ' + T('mm'), updateGeometry), bindRange('wl', 'wl', v => fx(v, 2) + ' ' + T('m'), updateGeometry),
+      bindRange('zeta', 'zeta', v => fx(v, 3)), bindRange('mass', 'mass', v => fx(v, 2) + ' ' + T('kg'), () => applyMethodUI()),
+      bindRange('gyroBias', 'gyroBias', v => sgn(v, 1) + ' ' + T('degPerSec')), bindRange('imuR', 'imuR', v => v + ' ' + T('mm')),
       bindRange('magHard', 'magHard', v => fx(v, 1) + ' µT'), bindRange('magCur', 'magCur', v => fx(v, 1) + ' µT/A'),
       bindRange('earthH', 'earthH', v => v + ' µT'),
-      bindSelect('motor', 'motor', Object.entries(CS.MOTORS).map(([k, m]) => [k, m.label]), false, () => { updateGeometry(); motorChanged(); }),
+      bindSelect('motor', 'motor', Object.entries(CS.MOTORS).map(([k, m]) => [k, I18N.simLabel('MOTORS', k, m.label)]), false, () => { updateGeometry(); motorChanged(); }),
       bindSelect('driver', 'driver', Object.entries(CS.DRIVERS).map(([k, d]) => [k, d.label]), false, () => { fillMs(); binds.forEach(b => b.el && b.el.id === 'Ipk' && b.sync()); motorChanged(); if (has3D) rebuildDriver(); }),
       bindSelect('ms', 'ms', null, true, motorChanged),
       bindSelect('Vs', 'Vs', null, true, motorChanged),
       bindSelect('gear', 'gear', null, true, () => { updateGeometry(); motorChanged(); }),
-      bindSelect('wire', 'wire', Object.entries(CS.WIRES).map(([k, w]) => [k, w.label]), false),
+      bindSelect('wire', 'wire', Object.entries(CS.WIRES).map(([k, w]) => [k, I18N.simLabel('WIRES', k, w.label)]), false),
       bindSelect('gyroFs', 'gyroFs', null, true), bindSelect('dlpf', 'dlpf', null, true)
     ];
     fillMs(); kdHint();
@@ -1379,7 +1360,7 @@
       try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
       sim.P = Object.assign({}, CS.DEFAULTS); sim.reset(); if (has3D) applyMethod3D(); placeBoards3D(); updateGeometry(); syncAll(); fillMs(); applyMethodUI(); renderBoards();
     });
-    $('play').addEventListener('click', () => { paused = !paused; $('play').textContent = paused ? 'เล่นต่อ' : 'หยุดชั่วคราว'; $('play').setAttribute('aria-pressed', String(paused)); });
+    $('play').addEventListener('click', () => { paused = !paused; $('play').textContent = paused ? T('play') : T('pause'); $('play').setAttribute('aria-pressed', String(paused)); });
     $('timeScale').addEventListener('change', e => sim.set('timeScale', +e.target.value));
     document.querySelectorAll('.view').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('.view').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -1397,8 +1378,8 @@
     }));
     document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
       const txt = $(b.dataset.copy).textContent;
-      try { await navigator.clipboard.writeText(txt); b.textContent = 'คัดลอกแล้ว'; } catch (e) { b.textContent = 'คัดลอกไม่ได้ ลากเลือกข้อความแทน'; }
-      setTimeout(() => { b.textContent = 'คัดลอกโค้ด'; }, 1800);
+      try { await navigator.clipboard.writeText(txt); b.textContent = T('copied'); } catch (e) { b.textContent = T('copyFail'); }
+      setTimeout(() => { b.textContent = T('copy'); }, 1800);
     }));
     document.querySelectorAll('#chTabs .tab').forEach(b => b.addEventListener('click', () => {
       chart = b.dataset.chart;
@@ -1409,15 +1390,15 @@
   function syncAll() { binds.forEach(b => b.sync()); $('timeScale').value = String(sim.P.timeScale); }
   function fillMs() {
     const D = CS.DRIVERS[sim.P.driver], el = $('ms');
-    el.innerHTML = D.ms.map(m => `<option value="${m}">${m === 1 ? 'เต็มสเต็ป' : '1/' + m}</option>`).join('');
+    el.innerHTML = D.ms.map(m => `<option value="${m}">${m === 1 ? T('fullStep') : '1/' + m}</option>`).join('');
     el.value = String(sim.P.ms);
     $('iholdRow').hidden = !D.ihold;
-    $('drvNote').textContent = D.note;
+    $('drvNote').textContent = I18N.simField('DRIVERS', sim.P.driver, 'note', D.note);
   }
   function kdHint() {
-    if (sim.rw) { $('kdHint').textContent = `กับล้อปฏิกิริยา OBC ใช้ Kp × 2, Ki × 0.6 และ Kd × 1.2 คิดเป็นความเร่งที่ดาวเทียมต้องการ แล้วเร่งล้อสวนทางมากกว่านั้น ${fx(sim.ratio, 1)} เท่า`; return; }
+    if (sim.rw) { $('kdHint').textContent = T('kdHintRw', fx(sim.ratio, 1)); return; }
     const kd2 = 2 * Math.sqrt(sim.Jc / sim.kw) * Math.sqrt(1 + sim.P.kp) * 0.7;
-    $('kdHint').textContent = `กับสลิงตอนนี้ Kd ราว ${fx(kd2, 1)} วิ ให้การหน่วงใกล้ ζ = 0.7`;
+    $('kdHint').textContent = T('kdHintSling', fx(kd2, 1));
   }
   function motorChanged() { drawTorque(); }
   function placeBoards3D() { if (has3D) placeBoards(); document.querySelectorAll('#topSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.board === sim.P.topBoard))); }
@@ -1428,23 +1409,23 @@
     const S = sim.S, phi = sim.phi() * R2D;
     setText('hHead', Math.round(CS.wrap360(S.thc * R2D)) % 360 + '°');
     setText('hEst', fx(CS.wrap360(S.psiHatU * R2D), 1) + '°');
-    setText('hPhi', sim.rw ? sgn(S.wc * R2D, 1) + ' °/วิ' : sgn(phi, 1) + '°');
+    setText('hPhi', sim.rw ? sgn(S.wc * R2D, 1) + ' ' + T('degPerSec') : sgn(phi, 1) + '°');
     setText('hTwist', sgn(phi - S.thc * R2D, 1) + '°');
     setText('hRpm', sgn(S.wm * 60 / TAU, sim.rw ? 0 : 1) + ' rpm');
     setText('hAmp', fx(Math.hypot(S.ia, S.ib), 2) + ' A');
     setText('hSlip', String(S.slipEvents));
-    setText('hTime', fx(S.t, 1) + ' วิ');
+    setText('hTime', fx(S.t, 1) + ' ' + T('sec'));
   }
   let lastAlerts = '';
   function updateAlerts() {
     const S = sim.S, a = [];
-    if (S.slipNow) a.push(['สเต็ปหลุด: โรเตอร์ตามสนามไม่ทัน', '']);
-    if (S.starved) a.push([CS.BOARDS[stepKey()].short + ' สร้างพัลส์ได้ไม่เกิน ' + sim.bStep.stepMax.toLocaleString() + ' สเต็ป/วิ', '']);
-    if (sim.rw && sim.closed() && Math.abs(S.wcmd) >= sim.wMax * 0.98) a.push(['ล้ออิ่มตัว: หมุนถึง ' + Math.round(sim.wMax * 60 / TAU) + ' รอบ/นาทีแล้ว ดาวเทียมจึงหมุนสู้แรงบิดจากสายไม่ได้อีก', '']);
-    if (S.cal) a.push([(S.cal.type === 'gyro' ? 'กำลังสอบเทียบไจโร ' : 'กำลังสอบเทียบเข็มทิศ ') + Math.round((S.cal.prog || 0) * 100) + '%', 'info']);
-    if (S.t - S.msgT < 4) a.push([S.msg === 'gyro' ? 'สอบเทียบไจโรเสร็จ' : 'สอบเทียบเข็มทิศเสร็จ', 'info']);
-    if (S.Tm > 80) a.push(['มอเตอร์ร้อนเกิน 80 °C', '']);
-    const st = stress(); if (st > sim.W.allow) a.push(['ลวดรับแรงเฉือนเกินค่าที่ควรใช้', '']);
+    if (S.slipNow) a.push([T('alerts.slip'), '']);
+    if (S.starved) a.push([T('alerts.starved', CS.BOARDS[stepKey()].short, sim.bStep.stepMax.toLocaleString()), '']);
+    if (sim.rw && sim.closed() && Math.abs(S.wcmd) >= sim.wMax * 0.98) a.push([T('alerts.sat', Math.round(sim.wMax * 60 / TAU)), '']);
+    if (S.cal) a.push([(S.cal.type === 'gyro' ? T('alerts.calGyro', Math.round((S.cal.prog || 0) * 100)) : T('alerts.calMag', Math.round((S.cal.prog || 0) * 100))), 'info']);
+    if (S.t - S.msgT < 4) a.push([S.msg === 'gyro' ? T('alerts.doneGyro') : T('alerts.doneMag'), 'info']);
+    if (S.Tm > 80) a.push([T('alerts.hot'), '']);
+    const st = stress(); if (st > sim.W.allow) a.push([T('alerts.stress'), '']);
     const html = a.map(([t, c]) => `<span class="${c}">${t}</span>`).join('');
     if (html !== lastAlerts) { $('alerts').innerHTML = html; lastAlerts = html; }
   }
@@ -1455,52 +1436,51 @@
     if (vis('tab-ctl')) {
       kdHint();
       const uncal = !S.gyroCal || !S.magCal;
-      setText('calState', (S.gyroCal ? 'ไจโร: สอบเทียบแล้ว (ไบแอส ' + fx(S.gyroBiasEst, 2) + ' °/วิ)' : 'ไจโร: ยังไม่สอบเทียบ') + ' · ' +
-        (S.magCal ? 'เข็มทิศ: สอบเทียบแล้ว' : 'เข็มทิศ: ยังไม่สอบเทียบ') + (uncal ? ' ทิศที่ OBC ประมาณจะคลาดจากจริงราว ' + fx(Math.abs(CS.wrapPi(S.psiHatU - S.thc)) * R2D, 0) + '°' : ''));
+      setText('calState', T('calState', S.gyroCal, fx(S.gyroBiasEst, 2), S.magCal, uncal ? fx(Math.abs(CS.wrapPi(S.psiHatU - S.thc)) * R2D, 0) : null));
     }
     if (vis('tab-mot')) {
       const Ip = sim.Iset;
       setText('mIa', fx(S.ia, 3) + ' A'); setText('mIb', fx(S.ib, 3) + ' A'); bar('bIa', S.ia, Ip * 1.1); bar('bIb', S.ib, Ip * 1.1);
-      setText('mRpm', sgn(S.wm * 60 / TAU, 1) + (sim.rw ? ' rpm (ล้อเทียบตัวดาวเทียม)' : ' rpm (หัวแขวน ' + sgn(S.wm * 60 / TAU / p.gear, 1) + ')'));
+      setText('mRpm', sgn(S.wm * 60 / TAU, 1) + (sim.rw ? T('rpmWheel') : T('rpmHead', sgn(S.wm * 60 / TAU / p.gear, 1))));
       setText('mLag', sgn(CS.wrapPi(S.eApplied - CS.NR * S.thm) * R2D, 1) + '°');
       setText('mTe', fx(S.Te * 1000, 1) + ' mN·m');
       setText('mBemf', fx(sim.Km * Math.abs(S.wm), 2) + ' V');
-      setText('mPcu', fx(S.pcu, 2) + ' W' + (S.holdCut ? ' (ลดกระแสตอนหยุด)' : ''));
+      setText('mPcu', fx(S.pcu, 2) + ' W' + (S.holdCut ? T('holdCut') : ''));
       setText('mTemp', fx(S.Tm, 1) + ' °C');
-      setText('mSps', Math.round(S.stepRate).toLocaleString() + ' สเต็ป/วิ');
-      setText('mMax', sim.bStep.stepMax.toLocaleString() + ' สเต็ป/วิ (' + CS.BOARDS[stepKey()].short + ')');
-      setText('mErr', sgn(S.encErr, 2) + ' สเต็ปเต็ม');
+      setText('mSps', Math.round(S.stepRate).toLocaleString() + ' ' + T('spsUnit'));
+      setText('mMax', sim.bStep.stepMax.toLocaleString() + ' ' + T('spsUnit') + ' (' + CS.BOARDS[stepKey()].short + ')');
+      setText('mErr', sgn(S.encErr, 2) + ' ' + T('fullSteps'));
       setText('mSlip', String(S.slipEvents));
     }
     if (vis('tab-wire')) {
       setText('kOut', (sim.kw * 1000).toFixed(3) + ' mN·m/rad');
       setText('jOut', (sim.Jc * 1e4).toFixed(2) + ' × 10⁻⁴ kg·m²');
-      setText('tnOut', fx(sim.Tn, 2) + ' วิ');
+      setText('tnOut', fx(sim.Tn, 2) + ' ' + T('sec'));
       setText('twOut', sgn((sim.phi() - S.thc) * R2D, 1) + '°');
       setText('tqOut', fx(S.tauS * 1000, 2) + ' mN·m');
-      const st = stress(); setText('stOut', fx(st / 1e6, 1) + ' MPa (' + Math.round(st / sim.W.allow * 100) + '% ของค่าที่ควรใช้)');
+      const st = stress(); setText('stOut', fx(st / 1e6, 1) + ' MPa (' + T('stressPct', Math.round(st / sim.W.allow * 100)) + ')');
     }
     if (vis('tab-sen')) {
       const k = S.pkt;
       if (k) {
         const gz = k.imu.gz / sim.gyroSens;
-        setText('sGz', sgn(gz, 2) + ' °/วิ'); setText('sGzRaw', String(k.imu.gz) + ' LSB'); setText('sRate', sgn(-S.wc * R2D, 2) + ' °/วิ (แกนขึ้น)');
+        setText('sGz', sgn(gz, 2) + ' ' + T('degPerSec')); setText('sGzRaw', String(k.imu.gz) + ' LSB'); setText('sRate', sgn(-S.wc * R2D, 2) + T('rateUp'));
         setText('sAcc', [k.imu.ax, k.imu.ay, k.imu.az].map(v => fx(v / 16384, 3)).join(', ') + ' g');
         setText('sImuT', fx(k.imu.tr / 340 + 36.53, 1) + ' °C');
         setText('sMag', k.mag.map(v => fx(v / CS.MAG_LSB, 1)).join(', ') + ' µT');
-        setText('sMagH', fx(CS.wrap360(S.psiMag * R2D), 1) + '°' + (S.magCal ? ' (หลังสอบเทียบ)' : ' (ยังไม่สอบเทียบ)'));
+        setText('sMagH', fx(CS.wrap360(S.psiMag * R2D), 1) + '°' + (S.magCal ? T('calAfter') : T('calBefore')));
         setText('sMagE', sgn(CS.wrapPi(S.psiMag - S.thc) * R2D, 1) + '°');
-        const names = ['หน้า (กล้อง)', 'หลัง', 'ซ้าย', 'ขวา'], mx = sim.adcMax;
+        const names = T('sunNames'), mx = sim.adcMax;
         $('sun4').innerHTML = k.sun.map((c, i) => `<span>${names[i]}</span><div class="bar"><i style="width:${(c / mx * 100).toFixed(1)}%"></i></div><span class="num">${c} (${fx(sim.adcToV(c), 2)} V)</span>`).join('');
-        setText('sSunB', fx(k.sun.reduce((a, c) => a + sim.adcToV(c), 0) / 4, 2) + ' V จากไฟห้อง');
+        setText('sSunB', fx(k.sun.reduce((a, c) => a + sim.adcToV(c), 0) / 4, 2) + T('sunRoom'));
         setText('sDs', fx(k.temp, 4) + ' °C');
         setText('sV', fx(k.inaV, 3) + ' V'); setText('sI', fx(k.inaI, 1) + ' mA'); setText('sP', fx(k.inaV * k.inaI / 1000, 2) + ' W');
-        setText('sSoc', Math.round(S.soc * 100) + '%'); setText('sRun', fx(S.soc * 3.0 / Math.max(0.05, S.ibatt), 1) + ' ชม.');
+        setText('sSoc', Math.round(S.soc * 100) + '%'); setText('sRun', fx(S.soc * 3.0 / Math.max(0.05, S.ibatt), 1) + ' ' + T('hr'));
       }
-      setText('adcInfo', sim.bHub.adc.esp ? 'ADC 12 บิตของ ESP32 (0–3.1 V ไม่เป็นเชิงเส้นช่วงปลาย)' : 'ADC 10 บิตของ Arduino (0–5 V)');
+      setText('adcInfo', sim.bHub.adc.esp ? T('adcEsp') : T('adcUno'));
       setText('sEnc', S.enc + ' / 4096 (' + fx(S.enc / 4096 * 360, 1) + '°)');
-      setText('sEncE', sgn(S.encErr, 2) + ' สเต็ปเต็ม');
-      setText('sCam', sim.camOn ? 'มุมมองกว้าง 62.2° × 48.8° ภาพจากกล้องแสดงที่มุมล่างขวาของฉาก' : 'ตอนนี้ Raspberry Pi อยู่บนแท่น ในดาวเทียมจึงไม่มีกล้อง');
+      setText('sEncE', sgn(S.encErr, 2) + ' ' + T('fullSteps'));
+      setText('sCam', sim.camOn ? T('camOn') : T('camOff'));
     }
     if (vis('tab-brd')) updateLinkKv();
   }
@@ -1520,101 +1500,134 @@
     g.font = '13px "IBM Plex Sans Thai", sans-serif'; g.fillStyle = mute; g.strokeStyle = line; g.lineWidth = 1;
     for (let k = 0; k <= 4; k++) { const y = mt + ph - ph * k / 4; g.beginPath(); g.moveTo(ml, y); g.lineTo(ml + pw, y); g.stroke(); g.textAlign = 'right'; g.fillText(String(Math.round(ymax * k / 4)), ml - 6, y + 4); }
     for (let k = 0; k <= 4; k++) { const x = ml + pw * k / 4; g.textAlign = 'center'; g.fillText(String(xmax * k / 4), x, H - 8); }
-    g.textAlign = 'left'; g.fillText('mN·m', 4, mt + 10); g.textAlign = 'right'; g.fillText('รอบ/วิ ของมอเตอร์', ml + pw, mt + 12);
+    g.textAlign = 'left'; g.fillText('mN·m', 4, mt + 10); g.textAlign = 'right'; g.fillText(T('torqueX'), ml + pw, mt + 12);
     g.strokeStyle = cob; g.lineWidth = 2.5; g.beginPath();
     for (let i = 0; i <= 120; i++) { const v = xmax * i / 120, tq = sim.pullout(v) * 1000, x = ml + pw * v / xmax, y = mt + ph - ph * Math.min(1, tq / ymax); i ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
     const S = sim.S, v = Math.abs(S.wm) / TAU, tq = Math.abs(S.Te) * 1000;
     const x = ml + pw * Math.min(1, v / xmax), y = mt + ph - ph * Math.min(1, tq / ymax);
     g.fillStyle = red; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill();
-    g.fillStyle = ink; g.textAlign = v / xmax > 0.6 ? 'right' : 'left'; g.fillText('ตอนนี้', x + (v / xmax > 0.6 ? -9 : 9), y - 7);
+    g.fillStyle = ink; g.textAlign = v / xmax > 0.6 ? 'right' : 'left'; g.fillText(T('torqueNow'), x + (v / xmax > 0.6 ? -9 : 9), y - 7);
   }
 
   // ---------------- boards tab
   function boardCard(key, role) {
-    const b = CS.BOARDS[key], rows = [['ซีพียู', b.cpu], ['แรม', b.ram], ['ADC', b.adc ? b.adc.bits + ' บิต ' + b.adc.vref + ' V' : 'ไม่มี (ต้องใช้ ADS1115)'], ['สัญญาณไร้สาย', b.radio], ['ระดับขา I/O', b.io], ['กำลังไฟ', b.power]];
-    if (sim.rw ? key === stepKey() && role !== 'top' : role === 'top') rows.push(['สร้างพัลส์ STEP', 'สูงสุดราว ' + b.stepMax.toLocaleString() + ' สเต็ป/วิ'], ['วิธีสร้างพัลส์', b.stepLib], ['จังหวะพัลส์สั่น', b.jit.p ? 'ราว ' + Math.round(b.jit.base * 1e6) + ' µs บางครั้งถึง ' + Math.round(b.jit.spike * 1e6) + ' µs' : 'ต่ำกว่า 1 µs']);
-    if (role === 'obc') rows.push(['รอบคำนวณ PID', b.obcHz + ' ครั้ง/วิ (สั่นราว ' + fx(b.obcJit * 1000, 1) + ' ms)']);
-    if (role === 'hub') rows.push(['อ่านเซนเซอร์', b.hubHz + ' ครั้ง/วิ']);
+    const en = I18N.getLang() === 'en', b = CS.BOARDS[key];
+    const cpu = I18N.simField('BOARDS', key, 'cpu', b.cpu), radio = I18N.simField('BOARDS', key, 'radio', b.radio), stepLib = I18N.simField('BOARDS', key, 'stepLib', b.stepLib);
+    const rows = en
+      ? [['CPU', cpu], ['RAM', b.ram], ['ADC', b.adc ? b.adc.bits + '-bit ' + b.adc.vref + ' V' : 'None (requires ADS1115)'], ['Wireless', radio], ['I/O Level', b.io], ['Power', b.power]]
+      : [['ซีพียู', cpu], ['แรม', b.ram], ['ADC', b.adc ? b.adc.bits + ' บิต ' + b.adc.vref + ' V' : 'ไม่มี (ต้องใช้ ADS1115)'], ['สัญญาณไร้สาย', radio], ['ระดับขา I/O', b.io], ['กำลังไฟ', b.power]];
+    if (sim.rw ? key === stepKey() && role !== 'top' : role === 'top') {
+      rows.push(
+        [en ? 'STEP Generation' : 'สร้างพัลส์ STEP', (en ? 'Up to ~' : 'สูงสุดราว ') + b.stepMax.toLocaleString() + ' ' + T('spsUnit')],
+        [en ? 'Pulse Method' : 'วิธีสร้างพัลส์', stepLib],
+        [en ? 'Pulse Jitter' : 'จังหวะพัลส์สั่น', b.jit.p ? (en ? `~${Math.round(b.jit.base * 1e6)} µs, spikes up to ${Math.round(b.jit.spike * 1e6)} µs` : 'ราว ' + Math.round(b.jit.base * 1e6) + ' µs บางครั้งถึง ' + Math.round(b.jit.spike * 1e6) + ' µs') : (en ? '< 1 µs' : 'ต่ำกว่า 1 µs')]
+      );
+    }
+    if (role === 'obc') rows.push([en ? 'PID Loop Rate' : 'รอบคำนวณ PID', b.obcHz + (en ? ' Hz (jitter ~' : ' ครั้ง/วิ (สั่นราว ') + fx(b.obcJit * 1000, 1) + ' ms)']);
+    if (role === 'hub') rows.push([en ? 'Sensor Read Rate' : 'อ่านเซนเซอร์', b.hubHz + (en ? ' Hz' : ' ครั้ง/วิ')]);
     const wheel = sim.rw && key === stepKey() && role !== 'top';
-    const roleTxt = sim.rw ? { top: 'บนแท่น: สถานีภาคพื้น ส่งโหมดและทิศเป้าหมายขึ้นไป รับข้อมูลกลับทางลิงก์ไร้สาย',
-      obc: 'ในดาวเทียม: OBC รวมค่าเซนเซอร์ คำนวณ PID' + (wheel ? ' แล้วสร้างพัลส์ STEP ให้ ' + sim.P.driver + ' ของล้อเอง' : ' แล้วส่งความเร็วล้อให้บอร์ดอ่านเซนเซอร์') + (key === 'rpi' ? ' และต่อกล้อง' : ''),
-      hub: 'ในดาวเทียม: อ่านเซนเซอร์ทุกตัวรวม AS5600 ของล้อ ส่งแพ็กเก็ตให้ OBC' + (wheel ? ' และสร้างพัลส์ STEP ให้ ' + sim.P.driver + ' ตามความเร็วล้อที่ OBC สั่ง' : '') }[role]
-      : { top: 'บนแท่น: สร้างพัลส์ให้ ' + sim.P.driver + ' และอ่าน AS5600', obc: 'ในดาวเทียม: OBC รวมค่าเซนเซอร์ คำนวณ PID ส่งคำสั่งขึ้นแท่น' + (key === 'rpi' ? ' และต่อกล้อง' : ''), hub: 'ในดาวเทียม: อ่านเซนเซอร์ทุกตัวแล้วส่งแพ็กเก็ตให้ OBC' }[role];
+    const roleTxt = en
+      ? (sim.rw ? {
+          top: 'On rig: Ground station, sends mode and target heading up and receives telemetry over wireless link.',
+          obc: 'In CubeSat: OBC fuses sensors and runs PID' + (wheel ? ', and generates STEP pulses for the wheel ' + sim.P.driver : ', then sends wheel speed to the Sensor Hub') + (key === 'rpi' ? ', plus runs Pi Camera.' : '.'),
+          hub: 'In CubeSat: Reads all sensors including wheel AS5600 and streams packets to OBC' + (wheel ? ', and drives wheel ' + sim.P.driver + ' per OBC speed commands.' : '.')
+        }[role]
+        : {
+          top: 'On rig: Generates STEP pulses for ' + sim.P.driver + ' and reads AS5600.',
+          obc: 'In CubeSat: OBC fuses sensors, runs PID, and sends angle commands up to the rig' + (key === 'rpi' ? ', plus runs Pi Camera.' : '.'),
+          hub: 'In CubeSat: Reads all sensors and streams packets to OBC.'
+        }[role])
+      : (sim.rw ? {
+          top: 'บนแท่น: สถานีภาคพื้น ส่งโหมดและทิศเป้าหมายขึ้นไป รับข้อมูลกลับทางลิงก์ไร้สาย',
+          obc: 'ในดาวเทียม: OBC รวมค่าเซนเซอร์ คำนวณ PID' + (wheel ? ' แล้วสร้างพัลส์ STEP ให้ ' + sim.P.driver + ' ของล้อเอง' : ' แล้วส่งความเร็วล้อให้บอร์ดอ่านเซนเซอร์') + (key === 'rpi' ? ' และต่อกล้อง' : ''),
+          hub: 'ในดาวเทียม: อ่านเซนเซอร์ทุกตัวรวม AS5600 ของล้อ ส่งแพ็กเก็ตให้ OBC' + (wheel ? ' และสร้างพัลส์ STEP ให้ ' + sim.P.driver + ' ตามความเร็วล้อที่ OBC สั่ง' : '')
+        }[role]
+        : {
+          top: 'บนแท่น: สร้างพัลส์ให้ ' + sim.P.driver + ' และอ่าน AS5600',
+          obc: 'ในดาวเทียม: OBC รวมค่าเซนเซอร์ คำนวณ PID ส่งคำสั่งขึ้นแท่น' + (key === 'rpi' ? ' และต่อกล้อง' : ''),
+          hub: 'ในดาวเทียม: อ่านเซนเซอร์ทุกตัวแล้วส่งแพ็กเก็ตให้ OBC'
+        }[role]);
     return `<div class="card"><h3>${b.label}</h3><p class="note">${roleTxt}</p><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div>`;
   }
   // the connections drawn in 3D, as a build table
   function wireTable() {
-    const ro = sim.roles, drv = sim.P.driver, B = CS.BOARDS;
+    const en = I18N.getLang() === 'en', ro = sim.roles, drv = sim.P.driver, B = CS.BOARDS;
+    const pinLabel = en ? 'pin' : 'ขา';
     const pinName = { esp32: { IO18: 'GPIO18', IO19: 'GPIO19', IO23: 'GPIO23', V33: '3V3', GND: 'GND', IO21: 'GPIO21', IO22: 'GPIO22', V5: '5V', GND_T: 'GND', GND_B: 'GND',
         IO4: 'GPIO4', IO32: 'GPIO32', IO33: 'GPIO33', IO34: 'GPIO34', IO35: 'GPIO35', IO16: 'GPIO16 (RX2)', IO17: 'GPIO17 (TX2)' },
       uno: { D2: 'D2', D5: 'D5', D8: 'D8', IOREF: 'IOREF (5V)', V5: '5V', GND1: 'GND', GND_T: 'GND', GND2: 'GND', SDA: 'SDA', SCL: 'SCL', V33: '3.3V', D4: 'D4', D0: 'D0 (RX)', D1: 'D1 (TX)', A0: 'A0', A1: 'A1', A2: 'A2', A3: 'A3' },
-      rpi: { GPIO18: 'GPIO18 (ขา 12)', GPIO23: 'GPIO23 (ขา 16)', GPIO24: 'GPIO24 (ขา 18)', V33: '3V3 (ขา 1)', GND14: 'GND (ขา 14)', SDA: 'GPIO2 SDA (ขา 3)', SCL: 'GPIO3 SCL (ขา 5)', V5: '5V (ขา 2)', GND: 'GND (ขา 6)' } };
+      rpi: { GPIO18: `GPIO18 (${pinLabel} 12)`, GPIO23: `GPIO23 (${pinLabel} 16)`, GPIO24: `GPIO24 (${pinLabel} 18)`, V33: `3V3 (${pinLabel} 1)`, GND14: `GND (${pinLabel} 14)`, SDA: `GPIO2 SDA (${pinLabel} 3)`, SCL: `GPIO3 SCL (${pinLabel} 5)`, V5: `5V (${pinLabel} 2)`, GND: `GND (${pinLabel} 6)` } };
     const nm = (k, p) => B[k].short + ' ' + (pinName[k][p] || p);
-    const col = { red: ['#d42a20', 'แดง'], black: ['#1e1e21', 'ดำ'], blue: ['#2766d8', 'น้ำเงิน'], yellow: ['#efc21a', 'เหลือง'], green: ['#22994a', 'เขียว'],
-      gray: ['#8e949c', 'เทา'], orange: ['#ef7b18', 'ส้ม'], purple: ['#7c45bd', 'ม่วง'], brown: ['#7b4b26', 'น้ำตาล'], white: ['#ecebe6', 'ขาว'], cable: ['#2b2d32', 'สาย USB'], ffc: ['#efede3', 'สายแพ 15 เส้น'] };
+    const col = en
+      ? { red: ['#d42a20', 'Red'], black: ['#1e1e21', 'Black'], blue: ['#2766d8', 'Blue'], yellow: ['#efc21a', 'Yellow'], green: ['#22994a', 'Green'],
+          gray: ['#8e949c', 'Gray'], orange: ['#ef7b18', 'Orange'], purple: ['#7c45bd', 'Purple'], brown: ['#7b4b26', 'Brown'], white: ['#ecebe6', 'White'], cable: ['#2b2d32', 'USB Cable'], ffc: ['#efede3', '15-pin FFC'] }
+      : { red: ['#d42a20', 'แดง'], black: ['#1e1e21', 'ดำ'], blue: ['#2766d8', 'น้ำเงิน'], yellow: ['#efc21a', 'เหลือง'], green: ['#22994a', 'เขียว'],
+          gray: ['#8e949c', 'เทา'], orange: ['#ef7b18', 'ส้ม'], purple: ['#7c45bd', 'ม่วง'], brown: ['#7b4b26', 'น้ำตาล'], white: ['#ecebe6', 'ขาว'], cable: ['#2b2d32', 'สาย USB'], ffc: ['#efede3', 'สายแพ 15 เส้น'] };
     const R = [], head = t => R.push(`<tr><th colspan="3">${t}</th></tr>`);
     const row = (a, b, c) => R.push(`<tr><td>${a}</td><td>${b}</td><td><i style="background:${col[c][0]}"></i>${col[c][1]}</td></tr>`);
-    const T = RIG_SIG[ro.top], k = ro.top;
+    const T_sig = RIG_SIG[ro.top], k = ro.top;
     if (sim.rw) {
       const sk = stepKey(), W = sk === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33' };
-      head('บนแท่น · ' + B[k].label + ' (สถานีภาคพื้น)');
-      if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)', 'orange'); row('HC-05 VCC / GND', nm('uno', 'V5') + ' / GND ผ่านเบรดบอร์ด', 'red'); }
-      row(B[k].short + ' ช่อง USB', 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
-      head('บนหัวดาวเทียม · ล้อปฏิกิริยา + ' + drv + ' (สั่งจาก ' + B[sk].short + ')');
+      head((en ? 'On Rig · ' : 'บนแท่น · ') + B[k].label + (en ? ' (Ground Station)' : ' (สถานีภาคพื้น)'));
+      if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'orange'); row('HC-05 VCC / GND', nm('uno', 'V5') + (en ? ' / GND via breadboard' : ' / GND ผ่านเบรดบอร์ด'), 'red'); }
+      row(B[k].short + (en ? ' USB Port' : ' ช่อง USB'), en ? '5 V USB charger' : 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
+      head((en ? 'CubeSat Top · Reaction Wheel + ' : 'บนหัวดาวเทียม · ล้อปฏิกิริยา + ') + drv + (en ? ' (from ' : ' (สั่งจาก ') + B[sk].short + ')');
       row(nm(sk, W.STEP), drv + ' STEP', 'yellow'); row(nm(sk, W.DIR), drv + ' DIR', 'green'); row(nm(sk, W.EN), drv + ' EN', 'gray');
-      row(sk === 'esp32' && sk === ro.hub ? 'ท่อหด I²C เส้น 3.3 V (มาจาก ' + nm('esp32', 'V33') + ')' : nm(sk, W.VDD), drv + ' VDD (ไฟเลี้ยงลอจิก)', 'orange');
-      row('แบต 2S หลังสวิตช์และ INA219 (ขา IN+ ของ LM2596)', drv + ' VMOT (คร่อมตัวเก็บประจุ 100 µF)', 'red');
-      row('แบต 2S ขั้วลบ (ขา IN− ของ LM2596)', drv + ' GND (กราวด์ร่วมกับบอร์ด)', 'black');
-      if (drv !== 'TMC2209') row(drv + ' RESET', drv + ' SLEEP (เชื่อมใต้แผ่นวงจร)', 'orange');
-      row('มอเตอร์ A+ / A− (JST-PH)', 'JST-XH บนแผ่นวงจร → ' + drv + ' 1A / 1B', 'black'); row('มอเตอร์ B+ / B−', 'JST-XH → ' + drv + ' 2A / 2B', 'red');
-      row('AS5600 VIN / GND (ใต้มอเตอร์)', 'ท่อหด I²C เส้น 3.3 V / GND', 'red'); row('AS5600 SDA / SCL', 'ท่อหด I²C เส้น SDA / SCL', 'blue');
+      row(sk === 'esp32' && sk === ro.hub ? (en ? 'I²C heat-shrink 3.3 V rail (from ' : 'ท่อหด I²C เส้น 3.3 V (มาจาก ') + nm('esp32', 'V33') + ')' : nm(sk, W.VDD), drv + (en ? ' VDD (logic)' : ' VDD (ไฟเลี้ยงลอจิก)'), 'orange');
+      row(en ? '2S Batt after switch & INA219 (LM2596 IN+)' : 'แบต 2S หลังสวิตช์และ INA219 (ขา IN+ ของ LM2596)', drv + (en ? ' VMOT (with 100 µF cap)' : ' VMOT (คร่อมตัวเก็บประจุ 100 µF)'), 'red');
+      row(en ? '2S Batt− (LM2596 IN−)' : 'แบต 2S ขั้วลบ (ขา IN− ของ LM2596)', drv + (en ? ' GND (shared ground)' : ' GND (กราวด์ร่วมกับบอร์ด)'), 'black');
+      if (drv !== 'TMC2209') row(drv + ' RESET', drv + (en ? ' SLEEP (bridged under PCB)' : ' SLEEP (เชื่อมใต้แผ่นวงจร)'), 'orange');
+      row(en ? 'Motor A+ / A− (JST-PH)' : 'มอเตอร์ A+ / A− (JST-PH)', (en ? 'PCB JST-XH → ' : 'JST-XH บนแผ่นวงจร → ') + drv + ' 1A / 1B', 'black');
+      row(en ? 'Motor B+ / B−' : 'มอเตอร์ B+ / B−', 'JST-XH → ' + drv + ' 2A / 2B', 'red');
+      row(en ? 'AS5600 VIN / GND (under motor)' : 'AS5600 VIN / GND (ใต้มอเตอร์)', en ? 'I²C heat-shrink 3.3 V / GND' : 'ท่อหด I²C เส้น 3.3 V / GND', 'red');
+      row('AS5600 SDA / SCL', en ? 'I²C heat-shrink SDA / SCL' : 'ท่อหด I²C เส้น SDA / SCL', 'blue');
     } else {
-    head('บนแท่น · ' + B[k].label + ' + ' + drv);
-    row(nm(k, T.STEP), drv + ' STEP', 'yellow'); row(nm(k, T.DIR), drv + ' DIR', 'green'); row(nm(k, T.EN), drv + ' EN', 'gray');
-    row(nm(k, T.VDD), drv + ' VDD และ AS5600 VIN', 'red'); row(nm(k, T.GND), drv + ' GND และ AS5600 GND', 'black');
-    row(nm(k, T.SDA), 'AS5600 SDA', 'blue'); row(nm(k, T.SCL), 'AS5600 SCL', 'purple');
-    if (drv !== 'TMC2209') row(drv + ' RESET', drv + ' SLEEP (จัมเปอร์บนเบรดบอร์ด)', 'orange');
-    row('มอเตอร์ A+ / A−', drv + ' 1A / 1B', 'black'); row('มอเตอร์ B+ / B−', drv + ' 2A / 2B', 'red');
-    row('แหล่งจ่าย 24 V +V', drv + ' VMOT (คร่อมตัวเก็บประจุ 100 µF)', 'red'); row('แหล่งจ่าย 24 V −V', drv + ' GND', 'black');
-    if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)', 'orange'); row('HC-05 VCC / GND', '5V / GND บนเบรดบอร์ด', 'red'); }
-    row(B[k].short + ' ช่อง USB', 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
+      head((en ? 'On Rig · ' : 'บนแท่น · ') + B[k].label + ' + ' + drv);
+      row(nm(k, T_sig.STEP), drv + ' STEP', 'yellow'); row(nm(k, T_sig.DIR), drv + ' DIR', 'green'); row(nm(k, T_sig.EN), drv + ' EN', 'gray');
+      row(nm(k, T_sig.VDD), drv + (en ? ' VDD & AS5600 VIN' : ' VDD และ AS5600 VIN'), 'red'); row(nm(k, T_sig.GND), drv + (en ? ' GND & AS5600 GND' : ' GND และ AS5600 GND'), 'black');
+      row(nm(k, T_sig.SDA), 'AS5600 SDA', 'blue'); row(nm(k, T_sig.SCL), 'AS5600 SCL', 'purple');
+      if (drv !== 'TMC2209') row(drv + ' RESET', drv + (en ? ' SLEEP (breadboard jumper)' : ' SLEEP (จัมเปอร์บนเบรดบอร์ด)'), 'orange');
+      row(en ? 'Motor A+ / A−' : 'มอเตอร์ A+ / A−', drv + ' 1A / 1B', 'black'); row(en ? 'Motor B+ / B−' : 'มอเตอร์ B+ / B−', drv + ' 2A / 2B', 'red');
+      row(en ? '24 V Supply +V' : 'แหล่งจ่าย 24 V +V', drv + (en ? ' VMOT (with 100 µF cap)' : ' VMOT (คร่อมตัวเก็บประจุ 100 µF)'), 'red'); row(en ? '24 V Supply −V' : 'แหล่งจ่าย 24 V −V', drv + ' GND', 'black');
+      if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'orange'); row('HC-05 VCC / GND', en ? '5V / GND on breadboard' : '5V / GND บนเบรดบอร์ด', 'red'); }
+      row(B[k].short + (en ? ' USB Port' : ' ช่อง USB'), en ? '5 V USB charger' : 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
     }
     const H = HUB_SIG[ro.hub], h = ro.hub;
-    head('ในดาวเทียม · ' + B[ro.obc].short + ' (OBC) + ' + B[h].short + ' (อ่านเซนเซอร์)');
-    row('แบต 2S ขั้วบวก', 'สวิตช์ → INA219 Vin+', 'red'); row('INA219 Vin−', 'LM2596 IN+', 'red'); row('แบต 2S ขั้วลบ', 'LM2596 IN−', 'black');
-    row('LM2596 OUT+ (ตั้งไว้ 5.1 V)', nm(h, H.V5) + ' และ ' + (ro.obc === 'rpi' ? nm('rpi', 'V5') : nm('esp32', 'V5')), 'red');
-    row('LM2596 OUT−', nm(h, H.G5) + ' และ GND ของ OBC', 'black');
-    row(nm(h, H.SDA) + ' / ' + nm(h, H.SCL), 'SDA / SCL ของ MPU-6050, INA219, HMC5883L' + (sim.rw ? ' และ AS5600' : '') + ' (ต่อรวมในท่อหด)', 'blue');
-    row(nm(h, H.VCC) + ' / ' + nm(h, H.GND), 'VCC / GND ของเซนเซอร์ I²C และ DS18B20', 'red');
-    row('โฟโตไดโอด หน้า หลัง ซ้าย ขวา', H.SUN.map(p => pinName[h][p]).join(', ') + ' ของ ' + B[h].short + ' (กราวด์รวมไปที่ ' + nm(h, H.GS) + ')', 'white');
+    head((en ? 'In CubeSat · ' : 'ในดาวเทียม · ') + B[ro.obc].short + ' (OBC) + ' + B[h].short + (en ? ' (Sensor Hub)' : ' (อ่านเซนเซอร์)'));
+    row(en ? '2S Batt+' : 'แบต 2S ขั้วบวก', en ? 'Switch → INA219 Vin+' : 'สวิตช์ → INA219 Vin+', 'red'); row('INA219 Vin−', 'LM2596 IN+', 'red'); row(en ? '2S Batt−' : 'แบต 2S ขั้วลบ', 'LM2596 IN−', 'black');
+    row(en ? 'LM2596 OUT+ (set 5.1 V)' : 'LM2596 OUT+ (ตั้งไว้ 5.1 V)', nm(h, H.V5) + (en ? ' & ' : ' และ ') + (ro.obc === 'rpi' ? nm('rpi', 'V5') : nm('esp32', 'V5')), 'red');
+    row('LM2596 OUT−', nm(h, H.G5) + (en ? ' & OBC GND' : ' และ GND ของ OBC'), 'black');
+    row(nm(h, H.SDA) + ' / ' + nm(h, H.SCL), (en ? 'SDA / SCL of MPU-6050, INA219, HMC5883L' : 'SDA / SCL ของ MPU-6050, INA219, HMC5883L') + (sim.rw ? (en ? ' & AS5600' : ' และ AS5600') : '') + (en ? ' (heat-shrink bus)' : ' (ต่อรวมในท่อหด)'), 'blue');
+    row(nm(h, H.VCC) + ' / ' + nm(h, H.GND), en ? 'VCC / GND of I²C sensors & DS18B20' : 'VCC / GND ของเซนเซอร์ I²C และ DS18B20', 'red');
+    row(en ? 'Photodiodes F, B, L, R' : 'โฟโตไดโอด หน้า หลัง ซ้าย ขวา', H.SUN.map(p => pinName[h][p]).join(', ') + (en ? ' of ' : ' ของ ') + B[h].short + (en ? ' (common GND to ' : ' (กราวด์รวมไปที่ ') + nm(h, H.GS) + ')', 'white');
     row('DS18B20 DQ', nm(h, H.DS), 'yellow');
-    if (ro.obc === 'rpi') { row('Raspberry Pi ช่อง USB-A', B[h].short + ' ช่อง USB (ซีเรียล)', 'cable'); row('Pi Camera V2', 'ช่อง CSI ของ Raspberry Pi', 'ffc'); }
-    else { row(nm('uno', 'D1'), nm('esp32', 'IO16') + ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)', 'green'); row(nm('uno', 'D0'), nm('esp32', 'IO17'), 'orange'); }
+    if (ro.obc === 'rpi') { row(en ? 'Raspberry Pi USB-A' : 'Raspberry Pi ช่อง USB-A', B[h].short + (en ? ' USB (serial)' : ' ช่อง USB (ซีเรียล)'), 'cable'); row('Pi Camera V2', en ? 'Raspberry Pi CSI port' : 'ช่อง CSI ของ Raspberry Pi', 'ffc'); }
+    else { row(nm('uno', 'D1'), nm('esp32', 'IO16') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'green'); row(nm('uno', 'D0'), nm('esp32', 'IO17'), 'orange'); }
     return `<table class="wt">${R.join('')}</table>`;
   }
   function renderBoards() {
-    const ro = sim.roles, B = CS.BOARDS;
+    const en = I18N.getLang() === 'en', ro = sim.roles, B = CS.BOARDS, A = T('arch');
     $('boardCards').innerHTML = boardCard(ro.top, 'top') + boardCard(ro.obc, 'obc') + boardCard(ro.hub, 'hub');
     const boxR = (x, y, w, h, t, sub, hot) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${hot ? 'var(--cobalt)' : 'var(--zone)'}" stroke="var(--line)"/><text x="${x + w / 2}" y="${y + (sub ? h / 2 - 3 : h / 2 + 4)}" text-anchor="middle" style="${hot ? 'fill:#fff;stroke:none' : ''}">${t}</text>` + (sub ? `<text x="${x + w / 2}" y="${y + h / 2 + 13}" text-anchor="middle" style="font-size:11px;${hot ? 'fill:#fff;stroke:none' : ''}">${sub}</text>` : '');
     const ln = (x1, y1, x2, y2, t, dash, tx, ty) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mute)" stroke-width="1.6" ${dash ? 'stroke-dasharray="5 4"' : ''}/>` + (t ? `<text x="${tx}" y="${ty}" style="font-size:11.5px">${t}</text>` : '');
     let s;
     if (sim.rw) {
       const sk = stepKey(), fromObc = sk === ro.obc, sx = fromObc ? 70 : 220;
-      s = `<text x="6" y="16" style="font-weight:600">บนแท่น</text><text x="182" y="16" style="font-weight:600">บนหัวดาวเทียม</text><text x="6" y="176" style="font-weight:600">ในดาวเทียม</text>`;
+      s = `<text x="6" y="16" style="font-weight:600">${A.onRig}</text><text x="182" y="16" style="font-weight:600">${A.onHead}</text><text x="6" y="176" style="font-weight:600">${A.inCube}</text>`;
       s += ln(sx, 190, 232, 66, 'STEP/DIR', false, fromObc ? 162 : 232, 150) + ln(282, 46, 320, 46, 'A/B', false, 290, 39) + ln(375, 66, 375, 86, '', false);
-      s += boxR(10, 26, 110, 40, B[ro.top].short, 'สถานีภาคพื้น') + boxR(182, 26, 100, 40, CS.DRIVERS[sim.P.driver].label, 'ไดรเวอร์ล้อ') + boxR(320, 26, 110, 40, 'NEMA17 + ล้อ') + boxR(320, 86, 110, 30, 'AS5600 (มุมล้อ)');
+      s += boxR(10, 26, 110, 40, B[ro.top].short, A.gs) + boxR(182, 26, 100, 40, CS.DRIVERS[sim.P.driver].label, A.wDrv) + boxR(320, 26, 110, 40, A.motorWheel) + boxR(320, 86, 110, 30, A.encWheel);
       s += ln(40, 66, 40, 190, '', true) + `<text x="46" y="112" style="font-size:11.5px">${ro.link.label}</text><text x="46" y="128" id="archLink" style="font-size:11.5px"></text>`;
-      s += boxR(10, 190, 120, 40, B[ro.obc].short, 'OBC', fromObc) + boxR(170, 190, 100, 40, B[ro.hub].short, 'อ่านเซนเซอร์', !fromObc);
+      s += boxR(10, 190, 120, 40, B[ro.obc].short, 'OBC', fromObc) + boxR(170, 190, 100, 40, B[ro.hub].short, A.hub, !fromObc);
     } else {
-      s = `<text x="6" y="16" style="font-weight:600">บนแท่น</text><text x="6" y="176" style="font-weight:600">ในดาวเทียม</text>`;
+      s = `<text x="6" y="16" style="font-weight:600">${A.onRig}</text><text x="6" y="176" style="font-weight:600">${A.inCube}</text>`;
       s += ln(120, 46, 182, 46, 'STEP/DIR', false, 124, 39) + ln(272, 46, 320, 46, 'A/B', false, 285, 39) + ln(375, 66, 375, 86, '', false) + ln(120, 58, 320, 101, 'I²C', false, 215, 90);
-      s += boxR(10, 26, 110, 40, B[ro.top].short, 'คุมมอเตอร์', true) + boxR(182, 26, 90, 40, CS.DRIVERS[sim.P.driver].label, 'ไดรเวอร์') + boxR(320, 26, 110, 40, 'NEMA17') + boxR(320, 86, 110, 30, 'AS5600');
+      s += boxR(10, 26, 110, 40, B[ro.top].short, A.ctrlMotor, true) + boxR(182, 26, 90, 40, CS.DRIVERS[sim.P.driver].label, A.drv) + boxR(320, 26, 110, 40, 'NEMA17') + boxR(320, 86, 110, 30, 'AS5600');
       s += ln(100, 66, 100, 190, '', true) + `<text x="108" y="128" style="font-size:11.5px">${ro.link.label}</text><text x="108" y="144" id="archLink" style="font-size:11.5px"></text>`;
-      s += boxR(10, 190, 120, 40, B[ro.obc].short, 'OBC') + boxR(170, 190, 100, 40, B[ro.hub].short, 'อ่านเซนเซอร์');
+      s += boxR(10, 190, 120, 40, B[ro.obc].short, 'OBC') + boxR(170, 190, 100, 40, B[ro.hub].short, A.hub);
     }
-    s += ln(130, 210, 170, 210, ro.serial.baud >= 900000 ? 'UART' : 'ซีเรียล', false, 133, 204);
-    const sens = [['MPU-6050', 'I²C'], ['HMC5883L', 'I²C'], ['INA219', 'I²C'], ['แสง ×4', 'ADC'], ['DS18B20', '1-Wire']];
+    s += ln(130, 210, 170, 210, ro.serial.baud >= 900000 ? 'UART' : A.serial, false, 133, 204);
+    const sens = [['MPU-6050', 'I²C'], ['HMC5883L', 'I²C'], ['INA219', 'I²C'], [A.sun4, 'ADC'], ['DS18B20', '1-Wire']];
     sens.forEach(([n, bus], i) => { const y = 180 + i * 28; s += ln(270, 210, 310, y + 11, i === 0 || i === 3 || i === 4 ? bus : '', false, 278, y + 6) + boxR(310, y, 120, 22, n); });
     if (sim.camOn) s += ln(70, 230, 70, 262, 'CSI', false, 76, 250) + boxR(10, 262, 120, 30, 'Pi Camera V2');
     $('arch').innerHTML = s;
@@ -1623,25 +1636,45 @@
     if (sim.rw) {
       $('codeWheel').textContent = codeWheel();
       const sk = stepKey();
-      setText('codeTopNote', `${B[ro.top].label} เป็นสถานีภาคพื้น ส่งโหมดและทิศเป้าหมายไปที่ OBC (${B[ro.obc].short})` + (ro.top === 'uno' ? '' : ' และพิมพ์ข้อมูลที่ดาวเทียมส่งกลับ'));
-      setText('codeWheelHead', sk === ro.obc ? `โค้ดตัวอย่างสำหรับ ${B[sk].short} (OBC) ที่คุมล้อเอง` : `ส่วนที่เพิ่มในโค้ด ${B[sk].short} (อ่านเซนเซอร์) เพื่อหมุนล้อ`);
-      setText('codeWheelNote', sk === ro.obc ? `${B[sk].label} รับแพ็กเก็ตเซนเซอร์จาก ${B[ro.hub].short} ทาง UART รวมไจโรกับเข็มทิศ คำนวณ PID แล้วสั่งความเร็วล้อให้ ${CS.DRIVERS[sim.P.driver].label} (ไมโครสเต็ป 1/${sim.P.ms})`
-        : `${B[sk].label} รับคำสั่งความเร็วล้อเป็นบรรทัด W จาก OBC (${B[ro.obc].short}) ทางสายซีเรียลเดียวกับที่ส่งค่าเซนเซอร์ แล้วสร้างพัลส์ให้ ${CS.DRIVERS[sim.P.driver].label} (ไมโครสเต็ป 1/${sim.P.ms})`);
+      setText('codeTopNote', en
+        ? `${B[ro.top].label} acts as Ground Station, sending mode & target heading to OBC (${B[ro.obc].short})` + (ro.top === 'uno' ? '' : ' and printing returned telemetry.')
+        : `${B[ro.top].label} เป็นสถานีภาคพื้น ส่งโหมดและทิศเป้าหมายไปที่ OBC (${B[ro.obc].short})` + (ro.top === 'uno' ? '' : ' และพิมพ์ข้อมูลที่ดาวเทียมส่งกลับ'));
+      setText('codeWheelHead', en
+        ? (sk === ro.obc ? `Sample Code for ${B[sk].short} (OBC) Driving the Wheel` : `Wheel Addition for ${B[sk].short} (Sensor Hub)`)
+        : (sk === ro.obc ? `โค้ดตัวอย่างสำหรับ ${B[sk].short} (OBC) ที่คุมล้อเอง` : `ส่วนที่เพิ่มในโค้ด ${B[sk].short} (อ่านเซนเซอร์) เพื่อหมุนล้อ`));
+      setText('codeWheelNote', en
+        ? (sk === ro.obc
+          ? `${B[sk].label} receives sensor packets from ${B[ro.hub].short} over UART, fuses gyro & compass, runs PID, and drives ${CS.DRIVERS[sim.P.driver].label} (1/${sim.P.ms} microstep).`
+          : `${B[sk].label} receives wheel speed lines (W) from OBC (${B[ro.obc].short}) over the shared serial link and drives ${CS.DRIVERS[sim.P.driver].label} (1/${sim.P.ms} microstep).`)
+        : (sk === ro.obc
+          ? `${B[sk].label} รับแพ็กเก็ตเซนเซอร์จาก ${B[ro.hub].short} ทาง UART รวมไจโรกับเข็มทิศ คำนวณ PID แล้วสั่งความเร็วล้อให้ ${CS.DRIVERS[sim.P.driver].label} (ไมโครสเต็ป 1/${sim.P.ms})`
+          : `${B[sk].label} รับคำสั่งความเร็วล้อเป็นบรรทัด W จาก OBC (${B[ro.obc].short}) ทางสายซีเรียลเดียวกับที่ส่งค่าเซนเซอร์ แล้วสร้างพัลส์ให้ ${CS.DRIVERS[sim.P.driver].label} (ไมโครสเต็ป 1/${sim.P.ms})`));
+    } else {
+      setText('codeTopNote', en
+        ? `${B[ro.top].label} receives mount angle from OBC and drives ${CS.DRIVERS[sim.P.driver].label} (1/${sim.P.ms} microstep, ${sim.P.vmax} °/s, ${sim.P.amax} °/s²).`
+        : `${B[ro.top].label} รับมุมหัวแขวนจาก OBC แล้วสั่ง ${CS.DRIVERS[sim.P.driver].label} ตามค่าในหน้านี้ (ไมโครสเต็ป 1/${sim.P.ms}, ${sim.P.vmax} °/วิ, ${sim.P.amax} °/วิ²)`);
     }
-    else setText('codeTopNote', `${B[ro.top].label} รับมุมหัวแขวนจาก OBC แล้วสั่ง ${CS.DRIVERS[sim.P.driver].label} ตามค่าในหน้านี้ (ไมโครสเต็ป 1/${sim.P.ms}, ${sim.P.vmax} °/วิ, ${sim.P.amax} °/วิ²)`);
-    setText('codeHubNote', `${B[ro.hub].label} อ่าน MPU-6050, HMC5883L และเซนเซอร์แสง 4 ช่อง ส่งเป็นบรรทัด CSV ให้ OBC ${B[ro.hub].hubHz} ครั้งต่อวินาที (DS18B20 และ INA219 ใช้ไลบรารี DallasTemperature และ Adafruit_INA219${sim.rw ? ' ส่วน AS5600 อ่านได้ที่รีจิสเตอร์ 0x0C–0x0D' : ''})`);
+    setText('codeHubNote', en
+      ? `${B[ro.hub].label} reads MPU-6050, HMC5883L, and 4 photodiodes, streaming CSV to OBC at ${B[ro.hub].hubHz} Hz (use DallasTemperature & Adafruit_INA219${sim.rw ? '; AS5600 at reg 0x0C–0x0D' : ''}).`
+      : `${B[ro.hub].label} อ่าน MPU-6050, HMC5883L และเซนเซอร์แสง 4 ช่อง ส่งเป็นบรรทัด CSV ให้ OBC ${B[ro.hub].hubHz} ครั้งต่อวินาที (DS18B20 และ INA219 ใช้ไลบรารี DallasTemperature และ Adafruit_INA219${sim.rw ? ' ส่วน AS5600 อ่านได้ที่รีจิสเตอร์ 0x0C–0x0D' : ''})`);
     updateLinkKv();
   }
   function updateLinkKv() {
-    const S = sim.S, ro = sim.roles;
-    const kv = sim.rw ? [['ลิงก์กับสถานีภาคพื้น', ro.link.label], ['ทางส่งคำสั่งล้อ', stepKey() === ro.obc ? 'อยู่ในบอร์ดเดียวกับ OBC' : ro.serial.label],
-      ['หน่วงคำสั่งล้อล่าสุด', fx(S.lastLat * 1000, 2) + ' ms'], ['คำสั่งล้อ ส่ง / ถึง', S.sent + ' / ' + S.recv],
-      ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]
-      : [['ลิงก์ขึ้นแท่น', ro.link.label], ['หน่วงล่าสุด', fx(S.lastLat * 1000, 1) + ' ms'], ['คำสั่งส่ง / ถึง / หาย', S.sent + ' / ' + S.recv + ' / ' + S.lost],
-      ['ซีเรียลในดาวเทียม', ro.serial.label], ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]];
+    const en = I18N.getLang() === 'en', S = sim.S, ro = sim.roles, serLabel = I18N.simLabel('LINKS', ro.obc === 'esp32' && ro.hub === 'rpi' ? 'esp32' : (ro.obc === 'esp32' || ro.hub === 'esp32' ? 'uno' : 'rpi'), ro.serial.label);
+    const kv = en
+      ? (sim.rw ? [['Ground Station Link', ro.link.label], ['Wheel Command Bus', stepKey() === ro.obc ? 'On same board as OBC' : serLabel],
+          ['Latest Wheel Cmd Latency', fx(S.lastLat * 1000, 2) + ' ms'], ['Wheel Cmds Sent / Recv', S.sent + ' / ' + S.recv],
+          ['Serial Bandwidth Used', Math.round(S.serialUse * 100) + '%'], ['Sensor Packets at OBC', S.pktN.toLocaleString()]]
+        : [['Uplink to Rig', ro.link.label], ['Latest Latency', fx(S.lastLat * 1000, 1) + ' ms'], ['Cmds Sent / Recv / Lost', S.sent + ' / ' + S.recv + ' / ' + S.lost],
+          ['CubeSat Internal Serial', serLabel], ['Serial Bandwidth Used', Math.round(S.serialUse * 100) + '%'], ['Sensor Packets at OBC', S.pktN.toLocaleString()]])
+      : (sim.rw ? [['ลิงก์กับสถานีภาคพื้น', ro.link.label], ['ทางส่งคำสั่งล้อ', stepKey() === ro.obc ? 'อยู่ในบอร์ดเดียวกับ OBC' : ro.serial.label],
+          ['หน่วงคำสั่งล้อล่าสุด', fx(S.lastLat * 1000, 2) + ' ms'], ['คำสั่งล้อ ส่ง / ถึง', S.sent + ' / ' + S.recv],
+          ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]
+        : [['ลิงก์ขึ้นแท่น', ro.link.label], ['หน่วงล่าสุด', fx(S.lastLat * 1000, 1) + ' ms'], ['คำสั่งส่ง / ถึง / หาย', S.sent + ' / ' + S.recv + ' / ' + S.lost],
+          ['ซีเรียลในดาวเทียม', ro.serial.label], ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]);
     const html = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     const el = $('linkKv'); if (el.innerHTML !== html) el.innerHTML = html;
-    const al = document.getElementById('archLink'); if (al) al.textContent = sim.rw ? 'คำสั่งและข้อมูลกลับ' : 'หน่วง ' + fx(S.lastLat * 1000, 1) + ' ms · หาย ' + S.lost;
+    const al = document.getElementById('archLink'); if (al) al.textContent = sim.rw ? T('arch.rwLink') : T('arch.slingLink', fx(S.lastLat * 1000, 1), S.lost);
   }
   function codeTop() {
     const p = sim.P, k = `200.0 * ${p.ms} * ${p.gear} / 360.0`, b = sim.roles.top;
@@ -1998,17 +2031,11 @@ void loop() {
 
   // ---------------- charts
   let chart = 'att';
-  const LEG = {
-    att: [['ทิศจริง', '--ink'], ['ทิศที่ OBC ประมาณ', '--cobalt'], ['เป้าหมาย', '--mute', true], ['มุมหัวแขวน φ', '--red']],
-    mot: [['ความเร็วมอเตอร์ (rpm)', '--cobalt'], ['กระแสรวม |I| (A)', '--red'], ['มุมโหลดไฟฟ้า (°)', '--ink']],
-    scope: [['กระแสเฟส A', '--cobalt'], ['กระแสเฟส B', '--red'], ['พัลส์ STEP / DIR', '--ink']],
-    sen: [['ไจโร Z จากเซนเซอร์', '--cobalt'], ['อัตราหมุนจริง', '--ink'], ['ทิศจากเข็มทิศ', '--red'], ['แสง หน้า/หลัง/ซ้าย/ขวา', '--cobalt']]
-  };
   let lastLeg = '';
   function legend() {
-    const L = LEG[chart].slice();
-    if (sim.rw && chart === 'att') L[3] = ['มุมที่โมเมนตัมล้อบอก (−มุมล้อ ÷ ' + fx(sim.ratio, 1) + ')', '--red'];
-    if (sim.rw && chart === 'mot') L[0] = ['ความเร็วล้อ (rpm)', '--cobalt'];
+    const leg = T('leg'), L = leg[chart].slice();
+    if (sim.rw && chart === 'att') L[3] = leg.attRw(fx(sim.ratio, 1));
+    if (sim.rw && chart === 'mot') L[0] = [leg.motRw, '--cobalt'];
     const html = L.map(([t, c, d]) => `<span><i style="background:var(${c});${d ? 'opacity:.6' : ''}"></i>${t}</span>`).join('');
     if (html !== lastLeg) { $('legend').innerHTML = html; lastLeg = html; }
   }
@@ -2058,21 +2085,21 @@ void loop() {
     if (chart === 'scope') return drawScope(g, W, H, ml, mr, C);
     const win = +$('win').value, tNow = sim.S.t, t0 = Math.max(0, tNow - win), t1 = Math.max(t0 + win, tNow);
     g.fillStyle = C.mute; g.textAlign = 'center';
-    for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; g.textAlign = k === 0 ? 'left' : k === 4 ? 'right' : 'center'; g.fillText(fx(tt, 1) + ' วิ', ml + pw * k / 4 + (k === 0 ? -6 : k === 4 ? 6 : 0), H - 6); }
+    for (let k = 0; k <= 4; k++) { const tt = t0 + (t1 - t0) * k / 4; g.textAlign = k === 0 ? 'left' : k === 4 ? 'right' : 'center'; g.fillText(fx(tt, 1) + ' ' + T('sec'), ml + pw * k / 4 + (k === 0 ? -6 : k === 4 ? 6 : 0), H - 6); }
     if (chart === 'att') {
       const d = windowSeries(win, ['thc', 'psi', 'ref', 'phi']);
       panel(g, ml, mt, pw, H - mt - mb, t0, t1, [
         { x: d.t, y: d.phi, c: C.red, w: 1.4 }, { x: d.t, y: d.ref, c: C.mute, dash: true, w: 1.6 },
-        { x: d.t, y: d.psi, c: C.cob, w: 2 }, { x: d.t, y: d.thc, c: C.ink, w: 2 }], { title: 'องศา (นับต่อเนื่องเกิน 360°)', minSpan: 10 });
+        { x: d.t, y: d.psi, c: C.cob, w: 2 }, { x: d.t, y: d.thc, c: C.ink, w: 2 }], { title: T('chartAttTitle'), minSpan: 10 });
     } else if (chart === 'mot') {
       const d = windowSeries(win, ['rpm', 'iamp', 'lag']), h3 = (H - mt - mb - 16) / 3;
       panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: 'rpm', minSpan: 2 });
       panel(g, ml, mt + h3 + 8, pw, h3, t0, t1, [{ x: d.t, y: d.iamp, c: C.red }], { title: 'A', lo: 0, hi: Math.max(0.2, sim.Iset * 1.05) });
-      panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.lag, c: C.ink }], { title: 'มุมโหลด °e', minSpan: 10 });
+      panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.lag, c: C.ink }], { title: T('chartLagTitle'), minSpan: 10 });
     } else {
       const d = windowSeries(win, ['gz', 'rate', 'magh', 'trueh', 's0', 's1', 's2', 's3']), h3 = (H - mt - mb - 16) / 3;
-      panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rate, c: C.ink, w: 2.4 }, { x: d.t, y: d.gz, c: C.cob, w: 1.4 }], { title: '°/วิ', minSpan: 4 });
-      panel(g, ml, mt + h3 + 8, pw, h3, t0, t1, [{ x: d.t, y: d.trueh, c: C.ink, w: 2.2, gap: 180 }, { x: d.t, y: d.magh, c: C.red, w: 1.4, gap: 180 }], { title: 'ทิศ °', lo: 0, hi: 360 });
+      panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rate, c: C.ink, w: 2.4 }, { x: d.t, y: d.gz, c: C.cob, w: 1.4 }], { title: T('degPerSec'), minSpan: 4 });
+      panel(g, ml, mt + h3 + 8, pw, h3, t0, t1, [{ x: d.t, y: d.trueh, c: C.ink, w: 2.2, gap: 180 }, { x: d.t, y: d.magh, c: C.red, w: 1.4, gap: 180 }], { title: T('chartHeadTitle'), lo: 0, hi: 360 });
       panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.s0, c: C.cob, w: 2 }, { x: d.t, y: d.s1, c: C.mute }, { x: d.t, y: d.s2, c: C.ink, w: 1.2 }, { x: d.t, y: d.s3, c: C.red, w: 1.4 }], { title: 'ADC', lo: 0, hi: sim.adcMax });
     }
   }
@@ -2083,7 +2110,7 @@ void loop() {
     const stride = Math.max(1, Math.floor(n / (pw * 2)));
     for (let k = 0; k < n; k += stride) { const i = (sc.i - n + k + sc.n) % sc.n; xs.push(k * dt); ia.push(sc.ia[i]); ib.push(sc.ib[i]); }
     const I = Math.max(0.2, sim.Iset * 1.15);
-    panel(g, ml, mt, pw, hA, 0, n * dt || win, [{ x: xs, y: ia, c: C.cob, w: 1.8 }, { x: xs, y: ib, c: C.red, w: 1.8 }], { title: 'กระแสเฟส (A)', lo: -I, hi: I });
+    panel(g, ml, mt, pw, hA, 0, n * dt || win, [{ x: xs, y: ia, c: C.cob, w: 1.8 }, { x: xs, y: ib, c: C.red, w: 1.8 }], { title: T('scopeCurTitle'), lo: -I, hi: I });
     const y1 = mt + hA + 10, y2 = y1 + hS + 6;
     g.fillStyle = C.mute; g.textAlign = 'right'; g.fillText('STEP', ml - 6, y1 + hS / 2 + 4); g.fillText('DIR', ml - 6, y2 + hS / 2 + 4);
     g.strokeStyle = C.ink; g.lineWidth = 1.4; g.beginPath();
@@ -2095,7 +2122,7 @@ void loop() {
     g.stroke();
     g.fillStyle = C.mute; g.textAlign = 'center';
     for (let k = 0; k <= 4; k++) { g.textAlign = k === 0 ? 'left' : k === 4 ? 'right' : 'center'; g.fillText(fx(win * 1000 * k / 4, win < 0.01 ? 1 : 0) + ' ms', ml + pw * k / 4, H - 6); }
-    g.textAlign = 'right'; g.fillText(pulses + ' พัลส์ในช่วงนี้', ml + pw, mt + 13);
+    g.textAlign = 'right'; g.fillText(T('scopePulses', pulses), ml + pw, mt + 13);
   }
 
   // ---------------- main loop
@@ -2112,13 +2139,38 @@ void loop() {
     requestAnimationFrame(frame);
   }
 
+  function setLang(l) {
+    I18N.applyStatic(l);
+    try { localStorage.setItem('cubesat-lang', I18N.getLang()); } catch (e) { /* storage blocked */ }
+    $('play').textContent = paused ? T('play') : T('pause');
+    const mSel = $('motor');
+    mSel.innerHTML = Object.entries(CS.MOTORS).map(([k, m]) => `<option value="${k}">${I18N.simLabel('MOTORS', k, m.label)}</option>`).join('');
+    mSel.value = sim.P.motor;
+    const wSel = $('wire');
+    wSel.innerHTML = Object.entries(CS.WIRES).map(([k, w]) => `<option value="${k}">${I18N.simLabel('WIRES', k, w.label)}</option>`).join('');
+    wSel.value = sim.P.wire;
+    fillMs();
+    binds.forEach(b => b.sync());
+    applyMethodUI();
+    renderBoards();
+    updateHud();
+    updatePanels();
+    updateAlerts();
+    lastLeg = ''; legend(); drawChart(); drawTorque();
+    if (has3D) { retheme(); labels.forEach(lb => { lb.last = ''; }); }
+  }
+
   function boot() {
+    let savedLang = 'th';
+    try { savedLang = localStorage.getItem('cubesat-lang') || 'th'; } catch (e) { /* storage blocked */ }
+    I18N.applyStatic(savedLang);
     if (has3D) {
       try { build3D(); buildLabels(); }
       catch (e) { has3D = false; console.error(e); }
     }
-    if (!has3D) { const s = $('stage'); s.insertAdjacentHTML('beforeend', '<p style="position:absolute;inset:auto 16px 50% 16px;text-align:center">โหลดตัวแสดงผล 3 มิติไม่ได้ ส่วนจำลองและกราฟยังทำงานตามปกติ</p>'); }
+    if (!has3D) { const s = $('stage'); s.insertAdjacentHTML('beforeend', `<p style="position:absolute;inset:auto 16px 50% 16px;text-align:center">${T('fallback3d')}</p>`); }
     bindAll(); applyMethodUI(); placeBoards3D(); renderBoards();
+    document.querySelectorAll('[data-lang-set]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.langSet)));
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const syncTheme = () => { const d = dark(); document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.themeSet === 'dark') === d))); };
     const onTheme = () => { syncTheme(); retheme(); drawTorque(); };
