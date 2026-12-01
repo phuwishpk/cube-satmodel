@@ -44,9 +44,9 @@
   // 0.19 s/60° at 4.8 V and 0.15 s/60° at 6 V, stall current 2.5 A at 6 V, dead band 1 µs. With the pot fixed at its
   // middle, the pulse sets a drive voltage instead of an angle: 1500 µs stops it, the drive grows with the distance
   // from 1500 µs (full at ±500 µs here), so speed control is open loop. Jg is the motor's rotor seen at the output
-  // (Jrotor × N², estimated), fric the gear friction that gives the ≈170 mA no-load running current.
+  // (Jrotor × N², estimated). Inl is the 170 mA no-load running current: what the motor spends on gear friction.
   const SERVO = { key: 'MG996R-360', label: 'MG996R 360°', mass: 0.055, v: [4.8, 6.0], tq: [9.4, 11.0], spd: [0.19, 0.15], Ist6: 2.5,
-    Iidle: 0.01, db: 1, mid: 1500, span: 500, Jg: 1.5e-3, fric: 0.07 };
+    Iidle: 0.01, Inl: 0.17, db: 1, mid: 1500, span: 500, Jg: 1.5e-3 };
   // the wheel on the horn: an aluminium disc 3 mm thick with brass weights (Ø16 mm) standing round its rim, their
   // centres 42 mm (2U) or 36 mm (ArduSat) from the shaft so the spinning disc clears the yoke rods
   const ARM = { '2u': 0.042, ardusat: 0.036 };
@@ -139,6 +139,10 @@
       this.svTq = (SERVO.tq[0] + (SERVO.tq[1] - SERVO.tq[0]) * f) * 0.0980665;                    // kgf·cm → N·m
       this.svW0 = (Math.PI / 3) / (SERVO.spd[0] + (SERVO.spd[1] - SERVO.spd[0]) * f);              // no-load speed, rad/s
       this.svIst = SERVO.Ist6 * p.svV / 6;
+      // the specified stall torque and no-load speed are measured at the output, gear friction included; the motor's own
+      // line sits above them by that friction, a share fF of its stall torque (no-load current over stall current)
+      const fF = (SERVO.Inl - SERVO.Iidle) / SERVO.Ist6;
+      this.svTl = this.svTq / (1 - fF); this.svWl = this.svW0 / (1 - fF); this.svFr = fF * this.svTl;
       this.wMaxSv = 0.95 * this.svW0;                          // wheel speed limit the OBC asks for, rad/s rel.
       if (this.servo) this.ratio = Jt / this.Ja;               // wheel turns per cube turn
       const Jbody = this.rw ? this.JcRW + this.Jw : this.servo ? Jt : this.Jc;
@@ -437,24 +441,24 @@
       }
       // the board's own idea of where the wheel is: the speed it asked for, as the pulse it sent says
       if (S.svOn) S.svEst += clamp((S.svUs - SV.mid) / SV.span, -1, 1) * this.svW0 * dt;
-      const Tq = this.svTq, w0 = this.svW0, u = S.svOn ? S.svU : 0;
-      const tem = S.svOn ? Tq * (u - S.svW / w0) : 0;           // drive minus back-EMF (a short-circuit brake at 1500 µs)
+      const Tl = this.svTl, wl = this.svWl, FR = this.svFr, u = S.svOn ? S.svU : 0;
+      const tem = S.svOn ? Tl * (u - S.svW / wl) : 0;           // motor drive minus back-EMF (a short-circuit brake at 1500 µs)
       const tauS = -this.kw * S.thc - this.cw * S.wc; S.tauS = tauS;
       const text = tauS - this.cq * S.wc * Math.abs(S.wc) + S.tauAir;
-      let acc;
-      if (S.svW === 0 && Math.abs(tem + r * text) <= SV.fric) acc = 0;          // gears hold: the wheel turns with the cube
+      let acc, net = 0;
+      if (S.svW === 0 && Math.abs(tem + r * text) <= FR) acc = 0;              // gears hold: the wheel turns with the cube
       else {
-        const fr = SV.fric * Math.sign(S.svW !== 0 ? S.svW : tem + r * text);
-        acc = (tem - fr + r * text) / this.Jd;
+        const fr = FR * Math.sign(S.svW !== 0 ? S.svW : tem + r * text);
+        acc = (tem - fr + r * text) / this.Jd; net = tem - fr;
         const w1 = S.svW + acc * dt;
-        if (S.svW !== 0 && Math.sign(w1) !== Math.sign(S.svW) && Math.abs(tem + r * text) <= SV.fric) acc = -S.svW / dt;   // friction stops it
+        if (S.svW !== 0 && Math.sign(w1) !== Math.sign(S.svW) && Math.abs(tem + r * text) <= FR) acc = -S.svW / dt;   // friction stops it
       }
       S.svW += acc * dt; if (Math.abs(S.svW) < 1e-9) S.svW = 0;
       const ac = (text + this.Ja * acc) / Jt;
       S.wc += ac * dt; S.thc += S.wc * dt; S.ac = ac;
       S.sv += S.svW * dt; S.svAcc = acc;
-      S.svTau = tem;
-      S.svI = SV.Iidle + (u !== 0 ? this.svIst * Math.abs(tem) / Tq : 0);
+      S.svTau = net;                                   // what the gears pass on to the wheel
+      S.svI = SV.Iidle + (u !== 0 ? this.svIst * Math.abs(tem) / Tl : 0);
       S.svPacc += p.svV * S.svI; S.svPn++;
       // scope: the PWM line and the servo current
       const sc = this.SC, hiP = S.svOn && t - S.pwmT < S.svUs * 1e-6;

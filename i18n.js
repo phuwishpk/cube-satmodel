@@ -64,7 +64,7 @@
       'sv.ang': 'Wheel Speed (vs CubeSat)',
       'sv.us': 'Pulse Width Received (Drive)',
       'sv.spd': 'Wheel Turns So Far',
-      'sv.tq': 'Motor Torque at the Output',
+      'sv.tq': 'Torque Reaching the Wheel (after Gear Friction)',
       'sv.cur': 'Servo Current (from UBEC)',
       'sv.ratio': 'Wheel Turn : CubeSat Turn',
       'sv.range': 'Fastest CubeSat Spin',

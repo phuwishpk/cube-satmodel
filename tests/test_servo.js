@@ -32,6 +32,23 @@ for (const [sat, lo, hi] of [['2u', 5.0, 5.45], ['ardusat', 5.45, 5.95]]) {
   check(`${sat}: open loop gets near two turns (600–760°)`, dC > 600 && dC < 760, 'cube ' + dC.toFixed(1) + '°');
 }
 
+// 2b. the servo meets the specification it is built from (TowerPro MG996R 360° at 6 V): with no load, full drive
+//     (2000 µs) reaches the no-load speed 0.15 s/60° = 66.7 rpm and draws the 170 mA no-load current; against a load it
+//     cannot move it pushes with the stall torque 11 kgf·cm = 1.079 N·m. Gear friction is already inside those numbers.
+{
+  const quiet = (s) => { s.kw = 0; s.cw = 0; s.cq = 0; return s; };           // no sling, no air: nothing else pushes
+  const full = (s) => { s.P.svRate = 1e5; s.S.svGoal = s.S.svEst + 1e6; };      // open loop toward a goal far away
+  const s = quiet(servoSim()); run(s, 0.5); full(s); run(s, 3);
+  const rpm = s.S.svW * 60 / (2 * Math.PI);
+  check('full drive, no load: the spec no-load speed 66.7 rpm (±1%)', Math.abs(rpm / 66.667 - 1) < 0.01, rpm.toFixed(2) + ' rpm at ' + s.S.svUs + ' µs');
+  check('full drive, no load: the no-load current 170 mA (±5%)', Math.abs(s.S.svI / 0.170 - 1) < 0.05, (s.S.svI * 1000).toFixed(0) + ' mA');
+  check('full drive, no load: the torque left at the shaft is about zero', Math.abs(s.S.svTau) < 0.01, s.S.svTau.toFixed(4) + ' N·m');
+  const h = quiet(servoSim({ mass: 500, armMass: 500 })); run(h, 0.5); full(h);  // cube and wheel both far too heavy to move
+  let load = 0;
+  for (let t = 0; t < 0.04; t += 0.001) { h.advance(0.001); load = Math.max(load, h.Ja * (h.S.svAcc - h.S.ac)); }
+  check('a load it cannot move gets the spec stall torque 1.079 N·m (±1%)', Math.abs(load / 1.0787 - 1) < 0.01, load.toFixed(4) + ' N·m');
+}
+
 // 3. the wheel stops, so does the cube (a short move: on a long spin the air drag takes some spin away from the whole
 //    satellite, so it drifts back slowly afterwards, as a real one would)
 {
