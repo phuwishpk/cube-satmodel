@@ -10,7 +10,7 @@
   const compass = d => { const n = T('compass'); return n[Math.round(CS.wrap360(d) / 45) % 8]; };
 
   // ------------------------------------------------------------------ settings memory
-  const KEY = 'cubesat-rig-v2';                     // v2: two ways of turning the CubeSat (reaction wheel / sling)
+  const KEY = 'cubesat-rig-v3';                     // v3: three ways of turning the CubeSat (servo arm / reaction wheel / sling)
   function clean(o) {
     const out = {};
     if (!o || typeof o !== 'object') return out;
@@ -27,7 +27,15 @@
     out.timeScale = 1;
     return out;
   }
-  function loadSaved() { try { return clean(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { return {}; } }
+  function loadSaved() {
+    try {
+      const v3 = localStorage.getItem(KEY);
+      if (v3) return clean(JSON.parse(v3));
+      const old = clean(JSON.parse(localStorage.getItem('cubesat-rig-v2') || 'null'));   // earlier visit: open on the new servo method
+      delete old.act; delete old.wire; delete old.wd;
+      return old;
+    } catch (e) { return {}; }
+  }
   let saveTimer = 0;
   function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(sim.P)); } catch (e) { /* storage blocked */ } }, 400); }
 
@@ -82,7 +90,8 @@
       brass: M(new THREE.Color('#c9a54e').convertSRGBToLinear(), { metalness: 0.8, roughness: 0.35 }),
       plate: M(new THREE.Color('#3b3f47').convertSRGBToLinear(), { roughness: 0.75 }),                 // 3D-printed PLA
       pla: M(new THREE.Color('#2f3238').convertSRGBToLinear(), { roughness: 0.7 }),
-      solar: M(new THREE.Color('#1b2a5e').convertSRGBToLinear(), { metalness: 0.35, roughness: 0.3, flatShading: true, side: THREE.DoubleSide })   // ArduSat solar panels
+      solar: M(new THREE.Color('#1b2a5e').convertSRGBToLinear(), { metalness: 0.35, roughness: 0.3, flatShading: true, side: THREE.DoubleSide }),   // ArduSat solar panels
+      acrylic: new THREE.MeshPhysicalMaterial({ color: 0xeaf4ff, metalness: 0.05, roughness: 0.08, clearcoat: 1.0, clearcoatRoughness: 0.06, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide })   // clear acrylic side panels
     };
     mats.frameA = mats.frame.clone(); mats.frameA.side = THREE.DoubleSide;           // ArduSat parts: the STL faces are not all wound the same way
     mats.cell.color.set('#1f62c4').convertSRGBToLinear();
@@ -550,7 +559,7 @@
   // controller pin tables (picture coordinates, mm)
   const ESP_PIN = { V5: [0, 0], GND_T: [0, 5], IO33: [0, 11], IO32: [0, 12], IO35: [0, 13], IO34: [0, 14], V33: [0, 18],
     IO4: [1, 6], IO16: [1, 7], IO17: [1, 8], IO18: [1, 10], IO19: [1, 11], GND: [1, 12], IO21: [1, 13], IO22: [1, 16], IO23: [1, 17], GND_B: [1, 18] };
-  const UNO_PIN = { D0: [64.3, 1.7], D1: [61.7, 1.7], D2: [59.0, 1.7], D4: [53.8, 1.7], D5: [50.8, 1.7], D8: [41.8, 1.7], GND_T: [25.9, 1.7],
+  const UNO_PIN = { D0: [64.3, 1.7], D1: [61.7, 1.7], D2: [59.0, 1.7], D4: [53.8, 1.7], D5: [50.8, 1.7], D8: [41.8, 1.7], D9: [39.26, 1.7], GND_T: [25.9, 1.7],
     SDA: [20.7, 1.7], SCL: [18.1, 1.7], IOREF: [30.9, 51.2], V33: [36.2, 51.2], V5: [38.7, 51.2], GND1: [41.2, 51.2], GND2: [43.7, 51.2],
     A0: [51.2, 51.2], A1: [53.8, 51.2], A2: [56.5, 51.2], A3: [59.0, 51.2] };
   const RPI_PIN = { V33: 1, V5: 2, SDA: 3, V5b: 4, SCL: 5, GND: 6, TXD: 8, GND9: 9, RXD: 10, GPIO18: 12, GND14: 14, GPIO23: 16, GPIO24: 18 };
@@ -594,7 +603,7 @@
     const C = n => { const e = ctrlPin(H, key, b, n); if (key === 'esp32') { e.out = H.dir(b, 0, 0, 1); e.outLen = ESP_PIN[n][0] ? 8 : 34; } return e; };
     const BB = (col, row) => pinEnd(H, bb, bbU(col), BB_ROWS[row], 'bb');
     const J = (a, z, c, o) => jumper(H, a, z, c, Object.assign({ outA: a.out }, o || {}));
-    if (sim.rw) { rigStationWires(H, key, b, C, BB, J); return; }
+    if (sim.cubeAct) { rigStationWires(H, key, b, C, BB, J); return; }
     // controller → driver (through the breadboard strips)
     J(C(S.EN), BB(1, 'h'), 'gray');
     J(C(S.STEP), BB(7, 'h'), 'yellow');
@@ -669,11 +678,13 @@
       [V3(0.9, 0.004, 0.36), V3(1.6, 0.004, 0.5), V3(2.5, 0.004, 0.6), V3(2.57, 0.08, 0.62)], 'cord', { r: 2.6, la: 10, lb: 6 });
   }
 
-  // ---------------- reaction wheel on top of the CubeSat (assembly frame, mm; top panel outer face at Y 99.45)
-  // A printed deck covers the open top frame. The NEMA17 stands on four printed pillars, shaft up, with the flywheel on
-  // the shaft; an AS5600 under the motor reads a magnet on the rear shaft. The driver sits on a perfboard carrier on the
-  // −X side, and a yoke over the wheel carries the sling stud on the spin axis. The magnetometer moves to a printed
-  // pedestal under the cube, as far as possible from the wheel motor's magnet.
+  // ---------------- reaction wheel or servo on top of the CubeSat (assembly frame, mm; top panel outer face at Y 99.45)
+  // A printed deck covers the open top frame. Wheel: the NEMA17 stands on four printed pillars, shaft up, with the
+  // flywheel on the shaft; an AS5600 under the motor reads a magnet on the rear shaft; the driver sits on a perfboard
+  // carrier on the −X side. Servo: an MG996R stands in a printed cradle with its output shaft on the spin axis and a
+  // brass dumbbell on the horn; the carrier holds a 6 V UBEC and the servo's 3-pin header instead. Either way a yoke over
+  // the top carries the sling stud on the spin axis, and the magnetometer moves to a printed pedestal under the cube,
+  // as far as possible from the motor's magnet.
   const RW = { deck: 102.45, rear: 110.45, cross: 184.45, tip: 212.45 };
   // where each satellite's top and bottom faces are, and what the wheel deck has to make room for
   const SAT_GEO = {
@@ -692,15 +703,16 @@
     hole(...G.slot);                                     // harness slot (under the driver carrier on the 2U, between the top bars on ArduSat)
     const dg = new THREE.ExtrudeGeometry(sh, { depth: 3, bevelEnabled: false }); dg.rotateX(Math.PI / 2); dg.translate(0, RW.deck, 0);
     g.add(new THREE.Mesh(dg, mats.plate));
-    for (const [x, z] of [[17.15, 17.15], [-17.15, 17.15], [17.15, -17.15], [-17.15, -17.15]]) at(box(8, 8, 8, mats.pla), x, RW.deck + 4, z, g);
+    const rwOnly = new THREE.Group(); g.add(rwOnly); P.rwOnly = rwOnly;                       // parts of the wheel only
+    for (const [x, z] of [[17.15, 17.15], [-17.15, 17.15], [17.15, -17.15], [-17.15, -17.15]]) at(box(8, 8, 8, mats.pla), x, RW.deck + 4, z, rwOnly);
     // encoder on the deck, header through the hole, chip under the rear-shaft magnet
-    const enc = buildAs5600(true); enc.position.set(0, RW.deck, 1.525); g.add(enc); P.encRW = enc;
-    const rear = new THREE.Group(); g.add(rear); P.rwRear = rear;
+    const enc = buildAs5600(true); enc.position.set(0, RW.deck, 1.525); rwOnly.add(enc); P.encRW = enc;
+    const rear = new THREE.Group(); rwOnly.add(rear); P.rwRear = rear;
     at(cyl(2.5, 2.5, 1.6, mats.steel, 14), 0, RW.rear - 0.8, 0, rear);
     at(box(1.2, 0.3, 5.6, mats.white), 0, -1.4, 0, at(cyl(3, 3, 2.5, mats.red, 20), 0, RW.rear - 1.6 - 1.25, 0, rear));   // diametric magnet
-    const mount = new THREE.Group(); g.add(mount); P.wheelMount = mount;
+    const mount = new THREE.Group(); rwOnly.add(mount); P.wheelMount = mount;
     // Ø70 × 8 mm steel flywheel on a clamping hub, bolt heads and a paint mark so its turning shows
-    const fly = new THREE.Group(); g.add(fly); P.flywheel = fly;
+    const fly = new THREE.Group(); rwOnly.add(fly); P.flywheel = fly;
     at(cyl(2.5, 2.5, 17, mats.steel, 14), 0, 7.5, 0, fly);
     at(cyl(8, 8, 12, mats.steel, 24), 0, 8, 0, fly);
     at(cyl(35, 35, 8, mats.steel, 64), 0, 10, 0, fly);
@@ -718,16 +730,24 @@
     at(cyl(6.5, 6.5, 4, mats.steel, 6), 0, RW.cross + 4, 0, g);
     at(cyl(3.5, 3.5, 24, mats.steel, 16), 0, RW.tip - 14, 0, g);
     at(cyl(2.6, 2.2, 6, mats.steel, 16), 0, RW.tip, 0, g);
-    // stepper driver on a perfboard carrier (u along X, v along Z), 100 µF on VMOT, JST-XH socket for the motor cable
+    // a perfboard carrier (u along X, v along Z) on nylon stand-offs. Wheel: stepper driver, 100 µF on VMOT, JST-XH
+    // socket for the motor cable. Servo: 6 V / 3 A UBEC from the pack, 470 µF across its output, 3-pin servo header.
     const car = new THREE.Group(); car.userData.size = [20, 36]; car.position.set(-36, RW.deck + 4, G.carZ); g.add(car); P.carrier = car;
-    car.add(pcb(20, 36, '#245e34', 'WHEEL DRV', 41));
     for (const [u, v] of [[2.5, 2.5], [17.5, 2.5], [2.5, 33.5], [17.5, 33.5]]) at(cyl(1.7, 1.7, 4, mats.white, 10), u - 10, -2, v - 18, car);
-    for (const u of [3.65, 16.35]) put(car, 'PinSocket_1x08_P2.54mm_Vertical', u, 19, 0);
-    put(car, 'CP_Radial_D8.0mm_P3.50mm', 10, 32, 0);
-    onBoard(box(9.9, 7, 5.75, M2('#f3efe2')), car, 7.5, 3, 1.6 + 3.5);
-    onBoard(box(8.2, 0.3, 3.4, mats.black), car, 7.5, 3.3, 1.6 + 7.02);
-    const dh = new THREE.Group(); dh.position.set(0, 1.6 + 7 + 2.54, 1); car.add(dh); P.drvRW = dh;
+    const carRW = new THREE.Group(); carRW.userData.size = [20, 36]; car.add(carRW); P.carRW = carRW;
+    carRW.add(pcb(20, 36, '#245e34', 'WHEEL DRV', 41));
+    for (const u of [3.65, 16.35]) put(carRW, 'PinSocket_1x08_P2.54mm_Vertical', u, 19, 0);
+    put(carRW, 'CP_Radial_D8.0mm_P3.50mm', 10, 32, 0);
+    onBoard(box(9.9, 7, 5.75, M2('#f3efe2')), carRW, 7.5, 3, 1.6 + 3.5);
+    onBoard(box(8.2, 0.3, 3.4, mats.black), carRW, 7.5, 3.3, 1.6 + 7.02);
+    const dh = new THREE.Group(); dh.position.set(0, 1.6 + 7 + 2.54, 1); carRW.add(dh); P.drvRW = dh;
+    const carSV = new THREE.Group(); carSV.userData.size = [20, 36]; car.add(carSV); P.carSV = carSV;
+    carSV.add(pcb(20, 36, '#245e34', 'SERVO 6V', 43));
+    onBoard(buildUbec(), carSV, 9, 12.5, 1.6);
+    put(carSV, 'CP_Radial_D8.0mm_P3.50mm', 14.5, 30.5, 0, { s: 1.25 });
+    onBoard(buildServoHeader(), carSV, 4, 31, 1.6);
     shade(g);
+    P.svOnly = buildServoTop(g, G, P);
     // magnetometer pedestal under the bottom face (2U panel outer face at Y −99.45), on a solid bar of the frame
     const bot = new THREE.Group(); bot.position.set(G.padX, G.bot + 99.45, 0); asm.add(bot); P.rwBot = bot;
     at(box(5, 34, 8, mats.plate), 28, -116.45, -12, bot);
@@ -735,6 +755,84 @@
     for (const [x, z] of [[5, -18.4], [19, -18.4], [5, -5.6], [19, -5.6]]) at(cyl(1.6, 1.6, 4, mats.white, 10), x, -131.45, z, bot);
     shade(bot);
     return g;
+  }
+
+  // ---------------- servo method: MG996R in a printed cradle, shaft on the spin axis, brass dumbbell on the horn
+  // MG996R (datasheet 40.7 × 19.7 × 42.9 mm): servo frame X along the case, origin on the output shaft, Y up from the
+  // case bottom. Ears 2.5 mm thick, 26.5 mm up, 54 mm tip to tip; the lead leaves the far end near the bottom.
+  const SVG = { x0: -10.2, x1: 30.5, w: 19.7, ear: 26.5, earL: 54, top: 36.5, spline: 42.9, base: 2 };
+  const svY = () => RW.deck + SVG.base;                                  // case bottom on the cradle's base plate
+  function servoLabel() {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 230; const g = cv.getContext('2d');
+    g.fillStyle = '#1b1c20'; g.fillRect(0, 0, 512, 230);
+    g.fillStyle = '#e8e8e4'; g.font = '700 76px "Chakra Petch", sans-serif'; g.fillText('MG996R', 30, 98);
+    g.font = '500 34px "IBM Plex Sans Thai", sans-serif'; g.fillText('METAL GEAR  11 kgf·cm @ 6 V', 30, 160);
+    g.fillRect(30, 182, 452, 3);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
+  }
+  function buildServo() {
+    const g = new THREE.Group(), cx = (SVG.x0 + SVG.x1) / 2, L = SVG.x1 - SVG.x0, case_ = M2('#141518');
+    at(box(L, SVG.top, SVG.w, case_), cx, SVG.top / 2, 0, g);
+    at(box(SVG.earL, 2.5, SVG.w - 1.5, case_), cx, SVG.ear + 1.25, 0, g);                       // mounting ears
+    for (const x of [cx - 24.4, cx + 24.4]) for (const z of [-5, 5]) at(cyl(1.6, 1.6, 2.7, mats.white, 10), x, SVG.ear + 1.25, z, g);   // holes show the cradle
+    at(cyl(6.5, 6.5, 3, case_, 28), 0, SVG.top + 1.5, 0, g);                                  // output boss
+    at(cyl(5.2, 5.2, 1.4, case_, 24), 9.5, SVG.top + 0.7, 0, g);                               // gear dome
+    at(cyl(2.95, 2.95, SVG.spline - SVG.top - 3, mats.brass, 25), 0, (SVG.spline + SVG.top + 3) / 2, 0, g);   // 25-tooth spline
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(30, 13.5), servoLabel()); at(lab, cx + 1, 15, SVG.w / 2 + 0.05, g);
+    at(box(3, 4, 7, case_), SVG.x1 + 1.5, 4, 0, g);                                           // cable gland
+    return shade(g);
+  }
+  function buildServoTop(g, G, P) {
+    const sv = new THREE.Group(); g.add(sv);
+    const y0 = svY(), cx = (SVG.x0 + SVG.x1) / 2;
+    // printed cradle: base plate and two posts under the ears (the one at the lead end split for the lead), M3 screws
+    at(box(SVG.earL + 4, SVG.base, SVG.w + 6, mats.pla), cx, RW.deck + SVG.base / 2, 0, sv);
+    const postH = SVG.ear + SVG.base;
+    for (const x of [cx - 24.4, cx + 24.4]) {
+      if (x > cx) for (const z of [-6.925, 6.925]) at(box(7, postH, 5.85, mats.pla), x, RW.deck + postH / 2, z, sv);
+      else at(box(7, postH, SVG.w, mats.pla), x, RW.deck + postH / 2, 0, sv);
+      for (const z of [-5, 5]) at(cyl(2.7, 2.7, 1.8, mats.steel, 6), x, y0 + SVG.ear + 2.5 + 0.9, z, sv);
+    }
+    const servo = buildServo(); servo.position.y = y0; sv.add(servo); P.servo = servo;
+    // horn, aluminium bar and the two brass weights turn together
+    const arm = new THREE.Group(); arm.position.y = y0 + SVG.spline; sv.add(arm); P.svArm = arm;
+    const R = CS.ARM[G === SAT_GEO.ardusat ? 'ardusat' : '2u'] * 1000, Lb = 2 * R + 24;
+    at(cyl(4.5, 4.5, 5.4, mats.white, 20), 0, -0.7, 0, arm);                                  // horn hub over the spline
+    at(cyl(10.5, 10.5, 2.5, mats.white, 32), 0, 0.75, 0, arm);                                 // round horn
+    at(box(Lb, 4, 12, mats.alu), 0, 4, 0, arm);                                                // 12 × 4 mm bar
+    for (const x of [-8, 0, 8]) at(cyl(2.7, 2.7, 1.6, mats.steel, 6), x, 6.8, 0, arm);
+    at(box(14, 0.4, 3, mats.red), R - 22, 6.2, 0, arm);                                        // paint mark: which end is which
+    const ws = [];
+    for (const x of [-R, R]) {
+      const w = new THREE.Group(); w.position.set(x, 6, 0); arm.add(w); ws.push(w);
+      at(cyl(12, 12, 1, mats.brass, 36), 0, 0.5, 0, w).userData.wt = true;                     // scaled to the weight's height
+      at(cyl(2.7, 2.7, 1.8, mats.steel, 6), 0, 1.9, 0, w).userData.cap = true;
+    }
+    P.svWeights = ws;
+    shade(sv);
+    return sv;
+  }
+  // brass cylinders Ø24 mm: height from the mass (8.5 g/cm³)
+  function armWeights3D() {
+    const P = satParts[satKey]; if (!P || !P.svWeights) return;
+    const h = sim.P.armMass / (8500 * Math.PI * 0.012 * 0.012) * 1000;
+    for (const w of P.svWeights) w.children.forEach(o => {
+      if (o.userData.wt) { o.scale.y = h; o.position.y = h / 2; }
+      if (o.userData.cap) o.position.y = h + 0.9;
+    });
+  }
+  function buildUbec() {                             // 6 V / 3 A switching BEC in blue heat-shrink, 24 × 17 × 7 mm
+    const g = new THREE.Group();
+    at(box(17, 7, 24, M2('#2051b5')), 0, 3.5, 0, g);
+    at(box(13, 0.2, 9, M2('#e9e9e4')), 0, 7.05, -3, g);
+    return shade(g);
+  }
+  function buildServoHeader() {                      // 3-pin 2.54 mm header along v: signal, +6 V, GND
+    const g = new THREE.Group();
+    at(box(2.54, 2.5, 7.62, mats.black), 0, 1.25, 0, g);
+    for (const z of [-2.54, 0, 2.54]) at(box(0.64, 8.5, 0.64, mats.tin), 0, 2.5 + 1.25, z, g);
+    return shade(g);
   }
 
   // ---------------- mounts and small modules used by the wiring
@@ -817,7 +915,7 @@
       hubK === 'uno' ? [V3(-30, -22, 18), V3(-12, -4, 14), V3(4, 16, 13)] : [V3(26, -18, -6), V3(14, -4, 6), V3(8, 16, 11)]);
     branch([[hdr(ina, 6.41, 17.78), 'red'], [hdr(ina, 8.94, 17.78), 'black'], [hdr(ina, 14.03, 17.78), 'blue'], [hdr(ina, 11.47, 17.78), 'yellow']],
       hubK === 'uno' ? [V3(-36, -52, 18), V3(-33, -66, 3), V3(-10, -74, 30), V3(30, -76, 30)] : [V3(32, -52, -8), V3(32, -65, -2), V3(42, -74, 6)], true);
-    if (!sim.rw) branch([[hdr(mag, 15.24, 16.65), 'red'], [hdr(mag, 12.68, 16.65), 'black'], [hdr(mag, 7.61, 16.65), 'blue'], [hdr(mag, 5.10, 16.65), 'yellow']],
+    if (!sim.cubeAct) branch([[hdr(mag, 15.24, 16.65), 'red'], [hdr(mag, 12.68, 16.65), 'black'], [hdr(mag, 7.61, 16.65), 'blue'], [hdr(mag, 5.10, 16.65), 'yellow']],
       [hubK === 'uno' ? V3(-36, -20, 6) : V3(30, -18, -26), V3(-4, -4, -36), V3(-4, 19, -41), V3(-6, 52, -46), V3(-10, 84, -24), V3(-12, 98, -20), V3(-14, 108, -24)]);
     // --- photodiodes: signal + ground pair from each face, grounds joined at a second splice
     const gsp = hubK === 'uno' ? V3(30, -40, -8) : V3(-30, -36, -8), gHub = P(hubK, HS.GS);
@@ -853,20 +951,22 @@
       H.ribbon(pts, w0, w1, 16, 'ffc');
       H.block(p0, d0, 16, 9, 0.5, 'stiff', w0); H.block(csi.clone().add(V3(0, 9, 0)), V3(0, -1, 0), 16, 9, 0.5, 'stiff', w1);
     }
-    // --- reaction wheel: driver carrier on the deck, encoder under the motor, magnetometer on its pedestal
-    if (sim.rw) {
+    // --- wheel or servo on top: carrier on the deck (driver, or UBEC + servo header), encoder under the wheel motor,
+    // magnetometer on its pedestal
+    if (sim.cubeAct) {
       const car = rigParts.carrier, stepK = obcK === 'esp32' ? 'esp32' : hubK;
-      const RS = stepK === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33' };
+      const RS = stepK === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF', SIG: 'D9' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33', SIG: 'IO18' };
       const col = (k, y) => V3(-36.25 + (k % 2) * 1.5, y, -4 - Math.floor(k / 2) * 1.7);     // harness column up the west side
       const upCol = (k, y0) => [col(k, 0), col(k, 40), col(k, 70), col(k, 93)].filter(q => q.y > y0 + 5);
       const cpad = k => { const c = col(k, 0); return { p: H.pt(car, c.x + 36, 0, c.z + 19), d: H.dir(car, 0, -1, 0), kind: 'S' }; };
-      // VMOT and GND straight from the pack (after the switch and the INA219 shunt): second wires on the buck's input pads
+      // VMOT (or the UBEC input) and GND straight from the pack (after the switch and the INA219 shunt): second wires on
+      // the buck's input pads. The UBEC's output ground is its input ground, so the servo shares the boards' ground.
       const vm = pad(buck, 2.8, 1.4), vg = pad(buck, 2.8, 21.4);
       W(vm, cpad(0), [vm.p.clone().add(V3(0, 9, 0)), V3(-39, -77, 9), col(0, -72), col(0, -36)].concat(upCol(0, -36)), 'red', { r: 0.8, la: 3, lb: 3 });
       W(vg, cpad(1), [vg.p.clone().add(V3(0, 9, 0)), V3(-31, -77, 7), col(1, -72), col(1, -36)].concat(upCol(1, -36)), 'black', { r: 0.8, la: 3, lb: 3 });
-      // STEP, DIR, EN and the driver's logic supply from the board that runs the wheel
+      // STEP, DIR, EN and the driver's logic supply from the board that runs the wheel; for the servo only its signal
       const yj = stepK === obcK ? 56 : stepK === 'uno' ? -28 : -30;
-      [['STEP', 'yellow'], ['DIR', 'green'], ['EN', 'gray'], ['VDD', 'orange']].forEach(([n, c], i) => {
+      (sim.rw ? [['STEP', 'yellow'], ['DIR', 'green'], ['EN', 'gray'], ['VDD', 'orange']] : [['SIG', 'orange']]).forEach(([n, c], i) => {
         const k = i + 2, tap = n === 'VDD' && stepK === 'esp32' && hubK === 'esp32';   // the hub's 3V3 pin already feeds the I²C loom
         const a = tap ? { p: sp.clone().add(V3(2.8, 8, -1.8)), d: Y_UP, kind: 'N' } : P(stepK, RS[n]);
         let via;
@@ -874,12 +974,12 @@
         else { const n0 = near(a, 12, 14); via = [n0].concat(endDown(a) ? [V3(n0.x, yj, n0.z)] : [], [col(k, yj)], upCol(k, yj)); }
         W(a, cpad(k), via, c, { la: tap ? 3 : lead(a), lb: 3 });
       });
-      for (const y of [48, 82]) H.tie(V3(-35.5, y, -5.7), Y_UP, 3.4);
+      for (const y of [48, 82]) H.tie(V3(-35.5, y, -5.7), Y_UP, sim.rw ? 3.4 : 2.4);
       // wheel encoder (AS5600, I²C 0x36): down through the deck and the top frame, onto the I²C splice
       const enc = rigParts.encRW, eP = i => pinEnd(H, enc, [6.35, 8.89, 11.43, 13.97, 16.51, 19.05][i], 15.22, 'down');
       const up = k => ({ p: sp.clone().add(V3((k - 1.5) * 1.3, 8, 0)), d: Y_UP, kind: 'N' });
       const dnT = k => ({ p: sp.clone().add(V3((k - 1.5) * 1.3, -9, 1.4)), d: V3(0, -1, 0), kind: 'N' });
-      [[eP(0), 'red'], [eP(2), 'black'], [eP(4), 'blue'], [eP(3), 'yellow']].forEach(([e, c], k) => {
+      if (sim.rw) [[eP(0), 'red'], [eP(2), 'black'], [eP(4), 'blue'], [eP(3), 'yellow']].forEach(([e, c], k) => {
         const o = (k - 1.5) * 1.4, sh = v => v.add(V3(o, 0, (k - 1.5) * 0.6));
         const via = [hubK === 'uno' ? V3(-36, -20, 6) : V3(30, -18, -26), V3(-4, -4, -36), V3(-4, 19, -41), V3(-6, 52, -44), V3(-4, 70, -12)].map(sh);
         via.push(e.p.clone().addScaledVector(e.d, 28));
@@ -892,9 +992,23 @@
         const via = head.concat([V3(34 + o * 0.5, -70, -5 + o * 0.6), V3(35 + o * 0.5, -95, -4 + o * 0.6), V3(33, -106, -4 + o * 0.6), V3(top.x + 9, -108, top.z + 2), top]);
         W(hubK === 'uno' ? up(k) : dnT(k), e, via, c, { la: 4, lb: 4 });
       });
-      motorCable(H, W);
+      if (sim.rw) motorCable(H, W); else servoCable(H, W);
     }
     H.finish();
+  }
+  // servo lead (brown GND, red +6 V, orange signal) from the case end through the cradle's slot, round the cradle on the
+  // deck, onto the carrier's 3-pin header from the +X side; the 30 cm lead is folded and tied on the deck
+  function servoCable(H, W) {
+    const sv = rigParts.servo, car = rigParts.carSV, oy = geo().top - 99.45, dz = geo().carZ + 19;
+    const g0 = H.pt(sv, SVG.x1 + 3, 4, 0), gd = H.dir(sv, 1, 0, 0), gs = H.dir(sv, 0, 0, 1);
+    const hp = H.pt(car, -6, 4.1, 13), hd = H.dir(car, 0, 1, 0), hs = H.dir(car, 0, 0, 1);
+    H.block(hp, hd, 2.54, 14, 7.62, 'plug', hs);                         // female servo plug on the header
+    const ha = hp.clone().addScaledVector(hd, 14), y1 = 106 + oy;       // y1: just above the deck
+    const list = [['brown', -1], ['red', 0], ['orange', 1]].map(([c, k]) =>
+      [{ p: g0.clone().addScaledVector(gs, k * 1.25), d: gd, kind: 'N' }, { p: ha.clone().addScaledVector(hs, -k * 2.54), d: hd, kind: 'N' }, c]);
+    H.bundle(list, [V3(40, y1 + 1.5, 0), V3(43, y1 + 0.6, 5), V3(42, y1 + 0.3, 15), V3(36, y1, 17.5), V3(-18, y1, 17.5), V3(-25, y1 + 1, 13),
+      V3(-26, 112 + oy, 9 + dz * 0.5), V3(-29, 128 + oy, 1 + dz), V3(-31.5, 133 + oy, -6 + dz), V3(-37.5, 134.5 + oy, -6 + dz)], { r: 0.55, la: 2, lb: 4, sp: 1.25 });
+    for (const x of [26, -6]) H.tie(V3(x, y1, 17.5), V3(1, 0, 0), 2.6);
   }
   // wheel motor cable: JST-PH on the motor → JST-XH on the carrier (A+ black, A− green, B+ red, B− blue)
   function motorCable(H, W) {
@@ -989,7 +1103,7 @@
     const magPins = [[hdr(mag, 15.24, 16.65), 'red'], [hdr(mag, 12.68, 16.65), 'black'], [hdr(mag, 7.61, 16.65), 'blue'], [hdr(mag, 5.10, 16.65), 'yellow']];
     // up the left side of the hub bay (shared by the AS5600 and the bridle magnetometer)
     const leftUp = o => [V3(-33.5, -21, 2.5 + o), V3(-43.6, -21.5, 4 + o), V3(-44.3, 10, 4.5 + o), V3(-43.6, 31, 5 + o)];
-    if (!sim.rw) magPins.forEach(([e, c], k) => {          // HMC5883L on the bridle: over the hub card, up through the top frame
+    if (!sim.cubeAct) magPins.forEach(([e, c], k) => {          // HMC5883L on the bridle: over the hub card, up through the top frame
       const o = (k - 1.5) * 1.3, top = e.p.clone().addScaledVector(e.d, 14);
       W(sTop(k, 1.3), e, leftUp(o).concat([V3(-38, YT + 1, -4 + o), V3(-28 + o, YT + 1.5, -24), V3(-22.5 + o * 0.4, 50, top.z - 1), V3(-21.5, 68, top.z), V3(-17.5, top.y + 4, top.z)]), c, { la: 3, lb: 3 });
     });
@@ -1058,17 +1172,18 @@
       H.ribbon(pts, w0, w1, 16, 'ffc');
       H.block(p0, d0, 16, 9, 0.5, 'stiff', w0); H.block(csi.clone().addScaledVector(cd, 9), cd.clone().negate(), 16, 9, 0.5, 'stiff', w1);
     }
-    // --- reaction wheel: six wires up through the top frame and the deck slot to the carrier; encoder; magnetometer pedestal
-    if (sim.rw) {
+    // --- wheel or servo on top: six wires (three for the servo) up through the top frame and the deck slot to the carrier;
+    // wheel encoder; magnetometer pedestal
+    if (sim.cubeAct) {
       const car = rigParts.carrier, stepK = obcK === 'esp32' ? 'esp32' : hubK;
-      const RS = stepK === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33' };
+      const RS = stepK === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF', SIG: 'D9' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33', SIG: 'IO18' };
       const slot = (k, y) => V3(-17.75, y, -1.8 - k * 1.55);
       const cpad = k => ({ p: H.pt(car, 7, 0, 14 - k * 2.54), d: H.dir(car, 0, -1, 0), kind: 'S' });
       const upper = k => { const c = cpad(k).p; return [slot(k, 39.5).add(V3(-5, 0, 0)), slot(k, 44), slot(k, 50.5), V3(-21.5, 53.6, (slot(k, 0).z + c.z) / 2), V3(c.x + 3, 54, c.z)]; };
       const vm = pad(buck, 1.4, 3.6), vg = pad(buck, 1.4, 19.2);     // second wires on the LM2596 input pads
       [[vm, 'red', 0], [vg, 'black', 1]].forEach(([e, c, k]) => W(e, cpad(k), [e.p.clone().add(V3(0, 0, 6)), V3(-44.6 - k * 0.2, e.p.y + 2, -25),
         V3(-45.3, 0, -21.6 + k * 1.7), V3(-45.2, 30, -21 + k * 1.7), V3(-43.5, YT, -19 + k * 1.7), V3(-31 + k * 1.5, YT + 1, -10 + k)].concat(upper(k)), c, { r: 0.8, la: 3, lb: 1.8 }));
-      [['STEP', 'yellow'], ['DIR', 'green'], ['EN', 'gray'], ['VDD', 'orange']].forEach(([n, c], i) => {
+      (sim.rw ? [['STEP', 'yellow'], ['DIR', 'green'], ['EN', 'gray'], ['VDD', 'orange']] : [['SIG', 'orange']]).forEach(([n, c], i) => {
         const k = i + 2, tap = n === 'VDD' && stepK === 'esp32' && hubK === 'esp32';   // the hub's 3V3 pin already feeds the I²C loom
         const a = tap ? sTop(1.5, 2.6) : P(stepK, RS[n]);
         let via;
@@ -1080,10 +1195,10 @@
         else { const ty = -9.6 - i * 1.6, tx = -27.5 - i * 1.5; via = fan(a, LB, ty).concat([V3(tx, ty, LB), V3(tx, 30, -12.5), V3(-26 + i * 1.5, YT, -6)]); }
         W(a, cpad(k), via.concat(upper(k)), c, { la: tap ? 3 : lead(a), lb: 1.8 });
       });
-      H.tie(V3(-17.75, 45, -5.7), Y_UP, 5.2);
+      H.tie(V3(-17.75, 45, sim.rw ? -5.7 : -3.4), Y_UP, sim.rw ? 5.2 : 3.2);
       // encoder: header down through the deck hole; its wires turn under the top frame and run down the left side
       const enc = rigParts.encRW, eP = i => pinEnd(H, enc, [6.35, 8.89, 11.43, 13.97, 16.51, 19.05][i], 15.22, 'down');
-      [[eP(0), 'red'], [eP(2), 'black'], [eP(4), 'blue'], [eP(3), 'yellow']].forEach(([e, c], k) => {
+      if (sim.rw) [[eP(0), 'red'], [eP(2), 'black'], [eP(4), 'blue'], [eP(3), 'yellow']].forEach(([e, c], k) => {
         const r = [0, 1, 3, 2][k], b = e.p.clone().addScaledVector(e.d, 14), z = b.z - 1.5 * r;     // VIN nearest … SDA farthest
         W(sTop(3 - r, 1.3), e, leftUp(z - 5.6).concat([V3(-38, 34.4, z), V3(b.x - 2.5, 34.4, z)]), c, { la: 3, lb: 0.8 });
       });
@@ -1092,7 +1207,7 @@
         const o = (k - 1.5) * 1.4, top = e.p.clone().addScaledVector(e.d, 14);
         W(sBot(k, 1.3), e, [V3(-26, -45, 1.5 + o * 0.8), V3(-15, -50, 1.5 + o), V3(-6, -56, top.z * 0.4 + o * 0.3), V3(16, -56.5, top.z), V3(top.x - 2.5, top.y + 6, top.z)], c, { la: 3, lb: 3 });
       });
-      motorCable(H, W);
+      if (sim.rw) motorCable(H, W); else servoCable(H, W);
     }
   }
 
@@ -1215,25 +1330,28 @@
   function rebuildDriver() {
     if (!rigParts.tmc || !rigParts.drvRW) return;
     for (const H of [rigParts.tmc, rigParts.drvRW]) while (H.children.length) H.remove(H.children[0]);
-    (sim.rw ? rigParts.drvRW : rigParts.tmc).add(buildDriver()); rebuildWires(); if (renderer) renderer.shadowMap.needsUpdate = true;
+    (sim.cubeAct ? rigParts.drvRW : rigParts.tmc).add(buildDriver()); rebuildWires(); if (renderer) renderer.shadowMap.needsUpdate = true;
   }
   // show the parts of the chosen way of turning the CubeSat
   function applyMethod3D() {
     if (!has3D) return;
     if (satKey !== sim.P.sat) { useSat(sim.P.sat); rebuildMotor(); }
-    const rw = sim.rw;
-    rigParts.sdHead.visible = !rw; rigParts.rwHook.visible = rw;
-    rigParts.sdTop.visible = !rw; rigParts.rwTop.visible = rw;
-    rigParts.yClamp = rw ? rigParts.yClampRW : rigParts.yClampSD;
-    rigParts.psu.visible = !rw; if (rigParts.bbCap) rigParts.bbCap.visible = !rw;
-    rigParts.rwBot.visible = rw;
-    // magnetometer: on the bridle arm, or on its pedestal under the cube, far from the wheel motor's magnet
-    rigParts.mag.position.set(...satParts[satKey].magPos[rw ? 'rw' : 'sd']);
+    const top = sim.cubeAct;                         // wheel or servo on the CubeSat: the frame only holds the sling
+    rigParts.sdHead.visible = !top; rigParts.rwHook.visible = top;
+    rigParts.sdTop.visible = !top; rigParts.rwTop.visible = top;
+    rigParts.rwOnly.visible = sim.rw; rigParts.carRW.visible = sim.rw;
+    rigParts.svOnly.visible = sim.servo; rigParts.carSV.visible = sim.servo;
+    rigParts.yClamp = top ? rigParts.yClampRW : rigParts.yClampSD;
+    rigParts.psu.visible = !top; if (rigParts.bbCap) rigParts.bbCap.visible = !top;
+    rigParts.rwBot.visible = top;
+    // magnetometer: on the bridle arm, or on its pedestal under the cube, far from the motor's magnet
+    rigParts.mag.position.set(...satParts[satKey].magPos[top ? 'rw' : 'sd']);
+    armWeights3D();
     rigVis(); updateGeometry(); rebuildDriver();
   }
   function rigVis() {
     rigParts.hc05.visible = sim.roles.top === 'uno';
-    rigParts.bb.visible = !sim.rw || sim.roles.top === 'uno';
+    rigParts.bb.visible = !sim.cubeAct || sim.roles.top === 'uno';
   }
   let motorKey = '';
   function rebuildMotor() {
@@ -1353,7 +1471,11 @@
       }
       const mesh = (name, mat, rotY) => { const m = new THREE.Mesh(geos[name], mat); m.rotation.y = rotY || 0; A.add(m); return m; };
       mesh('plateTop', mats.frameA); mesh('plateBot', mats.frameA);
-      for (let k = 0; k < 4; k++) { mesh('rail', mats.frameA, k * Math.PI / 2); mesh(k ? 'panel' : 'panelCam', mats.solar, k * Math.PI / 2); }
+      for (let k = 0; k < 4; k++) {
+        mesh('rail', mats.frameA, k * Math.PI / 2);
+        const pan = mesh(k ? 'panel' : 'panelCam', mats.acrylic, k * Math.PI / 2);
+        pan.renderOrder = 2; pan.userData.acrylic = true;
+      }
       for (const [x, z] of [[40.6, 42.76], [-39.39, 42.76], [-36.88, -42.9], [36.78, -42.9]]) at(mesh('rod', mats.frameA), x, 0, z);
     }
     // camera window: black bezel round the hole cut in the +X panel
@@ -1397,6 +1519,7 @@
     at(cyl(2.6, 2.2, 6, mats.steel, 16), 0, 128.5, 0, sdTop);
     buildWheelTop(A, G, P);
     shade(A, true, false);
+    A.traverse(o => { if (o.userData.acrylic) o.castShadow = false; });
   }
   // show one satellite: its parts become rigParts / slots / sunFaces for the rest of the page
   function useSat(key) {
@@ -1405,6 +1528,7 @@
     asm = asms[key];
     const P = satParts[key];
     for (const k of ['imu', 'mag', 'sdTop', 'rwTop', 'rwBot', 'encRW', 'rwRear', 'wheelMount', 'flywheel', 'carrier', 'drvRW',
+      'rwOnly', 'carRW', 'carSV', 'svOnly', 'servo', 'svArm',
       'battery', 'buck', 'ina', 'sw', 'ds', 'piCam']) rigParts[k] = P[k];
     slots.upper = P.slots.upper; slots.lower = P.slots.lower; sunFaces = P.sunFaces;
     if (piCam) piCam.position.set(...P.camView);
@@ -1422,7 +1546,7 @@
     wiresReady = true; rebuildWires();
   }
 
-  const attachY = () => ((sim.rw ? RW.tip : 128.5) + geo().top - 99.45) / 1000;   // sling stud tip above the cube centre
+  const attachY = () => ((sim.cubeAct ? RW.tip : 128.5) + geo().top - 99.45) / 1000;   // sling stud tip above the cube centre
   function cubeY() { return rigParts.yClamp - sim.P.wl - attachY(); }
   function updateGeometry() {
     if (!has3D) return;
@@ -1441,6 +1565,7 @@
     rigParts.magnet.rotation.y = -(S.thm - S.thm0);
     const yc = cube.position.y, y0 = yc + attachY(), y1 = rigParts.yClamp, L = y1 - y0;
     if (sim.rw) rigParts.flywheel.rotation.y = rigParts.rwRear.rotation.y = -sim.wheel();
+    if (sim.servo) rigParts.svArm.rotation.y = S.sv - Math.PI / 2;            // servo angle grows counter-clockwise seen from above
     for (const f of rigParts.flags) { const ang = S.thc + (phi - S.thc) * f.f; f.g.position.set(0, y0 + L * f.f, 0); f.g.rotation.y = Math.PI / 2 - ang; }
     const r = Math.max(p.wd / 2000, 0.00045) * 1.25, pos = rigParts.stripe.geometry.attributes.position;
     for (let i = 0; i <= 40; i++) { const f = i / 40, ang = S.thc + (phi - S.thc) * f; pos.setXYZ(i, Math.sin(ang) * r, y0 + L * f, -Math.cos(ang) * r); }
@@ -1457,7 +1582,7 @@
   const VIEWS = {
     all: () => ({ pos: new THREE.Vector3(-0.55, 1.08, 1.78), tgt: new THREE.Vector3(0.28, 0.84, 0) }),
     cube: () => { const y = cubeY(), k = satKey === 'ardusat' ? 0.72 : 1; return { pos: new THREE.Vector3(-0.27 * k, y + 0.13 * k, 0.4 * k), tgt: new THREE.Vector3(0, y + 0.01, 0) }; },
-    head: () => sim.rw ? (() => { const y = cubeY() + (geo().top - 99.45) / 1000; return { pos: new THREE.Vector3(-0.2, y + 0.34, 0.27), tgt: new THREE.Vector3(0, y + 0.15, 0) }; })()
+    head: () => sim.cubeAct ? (() => { const y = cubeY() + (geo().top - 99.45) / 1000; return { pos: new THREE.Vector3(-0.2, y + 0.34, 0.27), tgt: new THREE.Vector3(0, y + 0.15, 0) }; })()
       : { pos: new THREE.Vector3(-0.22, yTop + 0.1, 0.34), tgt: new THREE.Vector3(0.05, yTop - 0.01, 0) }
   };
   function setView(name, instant) {
@@ -1475,13 +1600,14 @@
 
   // ---------------- labels
   const LBL = [            // text, object, offset (m), tab, show-when, near (true = only close to the cube)
-    ['NEMA17 + AS5600', () => rigParts.as5600, [0, 0.02, 0], 'mot', () => !sim.rw, false],
-    [() => CS.BOARDS[sim.roles.top].short + ' + ' + sim.P.driver, () => rigParts.tmc, [-0.04, 0.03, 0], 'brd', () => !sim.rw, false],
-    [() => CS.BOARDS[sim.roles.top].short + ' (' + T('lblGround') + ')', () => slots.top, [0, 0.045, 0], 'brd', () => sim.rw, false],
+    ['NEMA17 + AS5600', () => rigParts.as5600, [0, 0.02, 0], 'mot', () => !sim.cubeAct, false],
+    [() => CS.BOARDS[sim.roles.top].short + ' + ' + sim.P.driver, () => rigParts.tmc, [-0.04, 0.03, 0], 'brd', () => !sim.cubeAct, false],
+    [() => CS.BOARDS[sim.roles.top].short + ' (' + T('lblGround') + ')', () => slots.top, [0, 0.045, 0], 'brd', () => sim.cubeAct, false],
     [() => T('lblWheel') + ' NEMA17 + ' + sim.P.driver, () => rigParts.flywheel, [0, 0.014, 0], 'mot', () => sim.rw, false],
+    [() => T('lblServo') + ' MG996R', () => rigParts.svArm, [0, 0.03, 0], 'mot', () => sim.servo, false],
     [() => T('lblSling'), () => rigParts.flags[1].g, [0.03, 0.03, 0], 'wire', null, false],
-    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.1 : 0.15, 0], 'sen', () => !sim.rw, 'far'],
-    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.2 : 0.25, 0], 'sen', () => sim.rw, 'far'],
+    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.1 : 0.15, 0], 'sen', () => !sim.cubeAct, 'far'],
+    [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.2 : 0.25, 0], 'sen', () => sim.cubeAct, 'far'],
     // on ArduSat the cards stand one behind another, so their labels go to different heights
     [() => CS.BOARDS[sim.roles.obc].short + ' (OBC)', () => slots.upper, () => [0, satKey === 'ardusat' ? 0.041 : 0.03, 0], 'brd', null, true],
     [() => CS.BOARDS[sim.roles.hub].short + ' (' + T('lblHub') + ')', () => slots.lower, () => [0, satKey === 'ardusat' ? -0.006 : 0.024, 0], 'brd', null, true],
@@ -1558,40 +1684,61 @@
     const m = sim.S.mode === 'calmag' || sim.S.mode === 'calgyro' ? 'hold' : sim.S.mode;
     document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     document.querySelectorAll('#tab-ctl [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(m); });
-    $('modeNote').textContent = sim.rw ? (T('modeNoteRw.' + m, fx(sim.ratio, 1)) || '') : (T('modeNote.' + m) || '');
+    $('modeNote').textContent = sim.servo ? (T('modeNoteSv.' + m, fx(sim.ratio, 1)) || '') : sim.rw ? (T('modeNoteRw.' + m, fx(sim.ratio, 1)) || '') : (T('modeNote.' + m) || '');
+    const ob = document.querySelector('#modeSeg button[data-mode=orbit]');
+    if (ob) { ob.disabled = sim.servo; ob.title = sim.servo ? T('orbitOffSv') : ''; }
+    $('qBtns').hidden = sim.servo; $('svBtns').hidden = !sim.servo; $('reachNote').hidden = !sim.servo;
+    svTargetRange();
   }
-  const stepKey = () => sim.rw ? (sim.roles.obc === 'esp32' ? 'esp32' : sim.roles.hub) : sim.roles.top;   // board that makes the STEP pulses
+  // servo: the open-loop target can only go as far as the arm's two ends, counted from the reference set on entering
+  const svEnds = () => { const r = sim.S.svRef, k = R2D / sim.ratio; return [-r * k, (Math.PI - r) * k, (Math.PI / 2 - r) * k]; };
+  function svTargetRange() {
+    const el = $('topTarget'); if (!el) return;
+    if (sim.servo) { const [lo, hi] = svEnds(); el.min = Math.ceil(lo); el.max = Math.floor(hi); }
+    else { el.min = Math.min(-360, sim.P.topTarget); el.max = Math.max(360, sim.P.topTarget); }
+    el.value = sim.P.topTarget;
+  }
+  const stepKey = () => sim.cubeAct ? (sim.roles.obc === 'esp32' ? 'esp32' : sim.roles.hub) : sim.roles.top;   // board that makes the STEP (or servo) pulses
   // all the words and controls that depend on how the CubeSat is turned
   function applyMethodUI() {
-    const rw = sim.rw, B = CS.BOARDS, tx = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+    const rw = sim.rw, sv = sim.servo, top = sim.cubeAct, B = CS.BOARDS, tx = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+    const pick = (a, b, c) => sv ? a : rw ? b : c;                // servo, wheel, sling
     document.querySelectorAll('#actSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.act === sim.P.act)));
-    const one = sim.P.sat === 'ardusat';
+    const one = sim.P.sat === 'ardusat', r = fx(sim.ratio, 1), range = Math.round(180 / sim.ratio);
     document.querySelectorAll('#satSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sat === sim.P.sat)));
     tx('satNote', one ? T('satNoteArdu', B[sim.roles.hub].short, B[sim.roles.obc].short, fx(CS.SATS.ardusat.mass, 2)) : T('satNote2u', fx(CS.SATS['2u'].mass, 2)));
-    tx('actNote', rw ? T('actNoteRw', fx(sim.ratio, 1)) : T('actNoteSling'));
-    tx('modePos', rw ? T('modePosRw') : T('modePosSling'));
-    tx('lblTopTarget', rw ? T('lblTargetRw') : T('lblTargetSling'));
+    tx('actNote', pick(T('actNoteSv', r, range), T('actNoteRw', r), T('actNoteSling')));
+    tx('modePos', pick(T('modePosSv'), T('modePosRw'), T('modePosSling')));
+    tx('lblTopTarget', pick(T('lblTargetSv'), T('lblTargetRw'), T('lblTargetSling')));
     tx('orbitNote', rw ? T('orbitNoteRw', fx(sim.ratio * 60 / sim.P.orbitT, 1)) : T('orbitNoteSling'));
-    tx('offNote', rw ? T('offNoteRw') : T('offNoteSling'));
-    tx('kPhi', rw ? T('kPhiRw') : T('kPhiSling')); tx('kRpm', rw ? T('kRpmRw') : T('kRpmSling'));
-    tx('viewHead', rw ? T('viewHeadRw') : T('viewHeadSling'));
+    tx('offNote', pick(T('offNoteSv'), T('offNoteRw'), T('offNoteSling')));
+    tx('kPhi', pick(T('kPhiSv'), T('kPhiRw'), T('kPhiSling'))); tx('kRpm', pick(T('kRpmSv'), T('kRpmRw'), T('kRpmSling')));
+    tx('kAmp', sv ? T('kAmpSv') : T('hudAmp')); tx('kSlip', sv ? T('kSlipSv') : T('hudSlip'));
+    tx('viewHead', pick(T('viewHeadSv'), T('viewHeadRw'), T('viewHeadSling')));
+    tx('calMag', sv ? T('calMagSv') : T('calMag'));
+    tx('chMot', sv ? T('chMotSv') : T('chMot')); tx('chScope', sv ? T('chScopeSv') : T('chScope'));
+    $('svGrp').hidden = !sv; $('svLive').hidden = !sv; $('motGrp').hidden = sv; $('motLive').hidden = sv;
+    tx('curveHead', sv ? T('svCurve') : T('curveHead')); tx('curveNote', sv ? T('svCurveNote') : T('curveNote'));
+    tx('svNote', T('svNote', r, range, fx(sim.Ja * 1e4, 2)));
     $('VsRow').hidden = rw; $('gearRow').hidden = rw; $('rwMotNote').hidden = !rw;
     tx('lblVmax', rw ? T('lblVmaxRw') : T('lblVmaxSling'));
     tx('rwMotNote', T('rwMotNote', Math.round(sim.wMax * 60 / TAU)));
-    tx('slingNote', rw ? T('slingNoteRw') : T('slingNoteSling'));
-    tx('hmcWhere', rw ? T(one ? 'hmcWhereRwArdu' : 'hmcWhereRw') : T('hmcWhereSling'));
+    tx('slingNote', pick(T('slingNoteSv'), T('slingNoteRw'), T('slingNoteSling')));
+    tx('hmcWhere', pick(T(one ? 'hmcWhereSvArdu' : 'hmcWhereSv'), T(one ? 'hmcWhereRwArdu' : 'hmcWhereRw'), T('hmcWhereSling')));
+    $('encCard').hidden = sv;
     tx('encSub', rw ? T('encSubRw') : T('encSubSling'));
     tx('encWhat', rw ? T('encWhatRw') : T('encWhatSling'));
-    tx('topHead', rw ? T('topHeadRw') : T('topHeadSling'));
+    tx('topHead', top ? T('topHeadRw') : T('topHeadSling'));
     const sk = stepKey();
-    tx('topNote', rw ? T('topNoteRw', B[sk].short, sk === sim.roles.obc) : T('topNoteSling'));
-    tx('wtNote', one ? T(rw ? 'wtNoteRwArdu' : 'wtNoteSlingArdu') : T(rw ? 'wtNoteRw' : 'wtNoteSling'));
-    tx('codeTopHead', rw ? T('codeTopHeadRw') : T('codeTopHeadSling'));
-    $('wheelCode').hidden = !rw;
-    tx('sys1', rw ? T('sys1Rw') : T('sys1Sling'));
-    tx('sys2', rw ? T('sys2Rw') : T('sys2Sling'));
-    $('eqSling').hidden = rw; $('eqRw1').hidden = !rw; $('eqRw2').hidden = !rw;
-    kdHint(); showMode();
+    tx('topNote', pick(T('topNoteSv', B[sk].short, sk === sim.roles.obc), T('topNoteRw', B[sk].short, sk === sim.roles.obc), T('topNoteSling')));
+    tx('wtNote', one ? T(pick('wtNoteSvArdu', 'wtNoteRwArdu', 'wtNoteSlingArdu')) : T(pick('wtNoteSv', 'wtNoteRw', 'wtNoteSling')));
+    tx('codeTopHead', top ? T('codeTopHeadRw') : T('codeTopHeadSling'));
+    $('wheelCode').hidden = !top;
+    tx('sys1', pick(T('sys1Sv'), T('sys1Rw'), T('sys1Sling')));
+    tx('sys2', pick(T('sys2Sv'), T('sys2Rw'), T('sys2Sling')));
+    $('eqSling').hidden = top; $('eqRw1').hidden = !rw; $('eqRw2').hidden = !rw;
+    $('eqStep1').hidden = sv; $('eqStep2').hidden = sv; for (const id of ['eqSv1', 'eqSv2', 'eqSv3']) $(id).hidden = !sv;
+    lastLeg = ''; kdHint(); showMode();
   }
   // switch satellite model: same boards and sensors, rearranged; the mass goes to that model's own
   function setSat(key) {
@@ -1644,19 +1791,30 @@
       bindSelect('Vs', 'Vs', null, true, motorChanged),
       bindSelect('gear', 'gear', null, true, () => { updateGeometry(); motorChanged(); }),
       bindSelect('wire', 'wire', Object.entries(CS.WIRES).map(([k, w]) => [k, I18N.simLabel('WIRES', k, w.label)]), false),
-      bindSelect('gyroFs', 'gyroFs', null, true), bindSelect('dlpf', 'dlpf', null, true)
+      bindSelect('gyroFs', 'gyroFs', null, true), bindSelect('dlpf', 'dlpf', null, true),
+      bindRange('armMass', 'armMass', v => Math.round(v * 1000) + ' g', () => { armWeights3D(); applyMethodUI(); }),
+      bindRange('svRate', 'svRate', v => v + ' ' + T('degPerSec')),
+      bindSelect('svV', 'svV', null, true, () => { applyMethodUI(); drawTorque(); })
     ];
     fillMs(); kdHint();
     document.querySelectorAll('#actSeg button').forEach(b => b.addEventListener('click', () => setMethod(b.dataset.act)));
     document.querySelectorAll('#satSeg button').forEach(b => b.addEventListener('click', () => setSat(b.dataset.sat)));
     document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.mode === 'pos') sim.stopHere();
+      // the servo only reaches a few degrees either way: start holding where the CubeSat points now
+      if (sim.servo && b.dataset.mode === 'hold' && sim.S.mode !== 'hold') sim.P.headingRef = Math.round(CS.wrap360(sim.S.psiHatU * R2D)) % 360;
       sim.setMode(b.dataset.mode); syncAll(); showMode();
     }));
     document.querySelectorAll('.q').forEach(b => b.addEventListener('click', () => {
       const d = b.dataset.deg, v = d[0] === '+' ? sim.P.topTarget + parseFloat(d) : parseFloat(d);
       if (sim.S.mode !== 'pos') { sim.setMode('pos'); showMode(); }
       sim.set('topTarget', Math.max(-1800, Math.min(1800, v))); const t = $('topTarget'); t.min = Math.min(-360, sim.P.topTarget); t.max = Math.max(360, sim.P.topTarget); binds[0].sync(); save();
+    }));
+    document.querySelectorAll('.qs').forEach(b => b.addEventListener('click', () => {
+      if (sim.S.mode !== 'pos') { sim.stopHere(); sim.setMode('pos'); }
+      const [lo, hi, mid] = svEnds(), k = b.dataset.sv;
+      const v = k === 'lo' ? lo : k === 'hi' ? hi : k === 'mid' ? mid : Math.max(lo, Math.min(hi, sim.P.topTarget + parseFloat(k)));
+      sim.set('topTarget', v); showMode(); binds[0].show(); save();
     }));
     $('pushL').addEventListener('click', () => sim.push(-1));
     $('pushR').addEventListener('click', () => sim.push(1));
@@ -1704,6 +1862,11 @@
     $('drvNote').textContent = I18N.simField('DRIVERS', sim.P.driver, 'note', D.note);
   }
   function kdHint() {
+    if (sim.servo) {
+      $('kdHint').textContent = T('kdHintSv', fx(sim.ratio, 1));
+      const [lo, hi] = sim.svReach().map(a => Math.round(CS.wrap360(a * R2D)));
+      setText('reachNote', T('reachNote', lo, hi)); return;
+    }
     if (sim.rw) { $('kdHint').textContent = T('kdHintRw', fx(sim.ratio, 1)); return; }
     const kd2 = 2 * Math.sqrt(sim.Jc / sim.kw) * Math.sqrt(1 + sim.P.kp) * 0.7;
     $('kdHint').textContent = T('kdHintSling', fx(kd2, 1));
@@ -1717,11 +1880,15 @@
     const S = sim.S, phi = sim.phi() * R2D;
     setText('hHead', Math.round(CS.wrap360(S.thc * R2D)) % 360 + '°');
     setText('hEst', fx(CS.wrap360(S.psiHatU * R2D), 1) + '°');
-    setText('hPhi', sim.rw ? sgn(S.wc * R2D, 1) + ' ' + T('degPerSec') : sgn(phi, 1) + '°');
+    setText('hPhi', sim.cubeAct ? sgn(S.wc * R2D, 1) + ' ' + T('degPerSec') : sgn(phi, 1) + '°');
     setText('hTwist', sgn(phi - S.thc * R2D, 1) + '°');
-    setText('hRpm', sgn(S.wm * 60 / TAU, sim.rw ? 0 : 1) + ' rpm');
-    setText('hAmp', fx(Math.hypot(S.ia, S.ib), 2) + ' A');
-    setText('hSlip', String(S.slipEvents));
+    if (sim.servo) {
+      setText('hRpm', fx(S.sv * R2D, 1) + '°'); setText('hAmp', fx(S.svI, 2) + ' A'); setText('hSlip', S.svOn ? S.svUs + ' µs' : '–');
+    } else {
+      setText('hRpm', sgn(S.wm * 60 / TAU, sim.rw ? 0 : 1) + ' rpm');
+      setText('hAmp', fx(Math.hypot(S.ia, S.ib), 2) + ' A');
+      setText('hSlip', String(S.slipEvents));
+    }
     setText('hTime', fx(S.t, 1) + ' ' + T('sec'));
   }
   let lastAlerts = '';
@@ -1730,6 +1897,7 @@
     if (S.slipNow) a.push([T('alerts.slip'), '']);
     if (S.starved) a.push([T('alerts.starved', CS.BOARDS[stepKey()].short, sim.bStep.stepMax.toLocaleString()), '']);
     if (sim.rw && sim.closed() && Math.abs(S.wcmd) >= sim.wMax * 0.98) a.push([T('alerts.sat', Math.round(sim.wMax * 60 / TAU)), '']);
+    if (sim.servo && S.svSat) a.push([T('alerts.svSat'), '']);
     if (S.cal) a.push([(S.cal.type === 'gyro' ? T('alerts.calGyro', Math.round((S.cal.prog || 0) * 100)) : T('alerts.calMag', Math.round((S.cal.prog || 0) * 100))), 'info']);
     if (S.t - S.msgT < 4) a.push([S.msg === 'gyro' ? T('alerts.doneGyro') : T('alerts.doneMag'), 'info']);
     if (S.Tm > 80) a.push([T('alerts.hot'), '']);
@@ -1746,7 +1914,16 @@
       const uncal = !S.gyroCal || !S.magCal;
       setText('calState', T('calState', S.gyroCal, fx(S.gyroBiasEst, 2), S.magCal, uncal ? fx(Math.abs(CS.wrapPi(S.psiHatU - S.thc)) * R2D, 0) : null));
     }
-    if (vis('tab-mot')) {
+    if (vis('tab-mot') && sim.servo) {
+      setText('svAng', fx(S.sv * R2D, 1) + '° (' + T('kSlipSv') + ' → ' + fx(S.svTarget * R2D, 1) + '°)');
+      setText('svUs', S.svOn ? S.svUs + ' µs' : '–');
+      setText('svSpd', sgn(S.svW * R2D, 0) + ' ' + T('degPerSec'));
+      setText('svTq', fx(S.svTau, 3) + ' N·m (' + Math.round(Math.abs(S.svTau) / sim.svTq * 100) + '%)');
+      setText('svCur', fx(S.svI, 2) + ' A · ' + fx(S.svI * sim.P.svV, 1) + ' W');
+      setText('svRatio', fx(sim.ratio, 2) + ' : 1');
+      setText('svRange', '±' + fx(90 / sim.ratio, 1) + '°');
+      setText('svBoard', CS.BOARDS[stepKey()].short + (stepKey() === 'uno' ? ' · Timer1 (Servo.h)' : ' · LEDC (ESP32Servo)'));
+    } else if (vis('tab-mot')) {
       const Ip = sim.Iset;
       setText('mIa', fx(S.ia, 3) + ' A'); setText('mIb', fx(S.ib, 3) + ' A'); bar('bIa', S.ia, Ip * 1.1); bar('bIb', S.ib, Ip * 1.1);
       setText('mRpm', sgn(S.wm * 60 / TAU, 1) + (sim.rw ? T('rpmWheel') : T('rpmHead', sgn(S.wm * 60 / TAU / p.gear, 1))));
@@ -1762,7 +1939,7 @@
     }
     if (vis('tab-wire')) {
       setText('kOut', (sim.kw * 1000).toFixed(3) + ' mN·m/rad');
-      setText('jOut', (sim.Jc * 1e4).toFixed(2) + ' × 10⁻⁴ kg·m²');
+      setText('jOut', ((sim.servo ? sim.JcSV + sim.Ja : sim.rw ? sim.JcRW + sim.Jw : sim.Jc) * 1e4).toFixed(2) + ' × 10⁻⁴ kg·m²');
       setText('tnOut', fx(sim.Tn, 2) + ' ' + T('sec'));
       setText('twOut', sgn((sim.phi() - S.thc) * R2D, 1) + '°');
       setText('tqOut', fx(S.tauS * 1000, 2) + ' mN·m');
@@ -1804,6 +1981,19 @@
     const cv = $('tsCurve'); if (!cv || $('tab-mot').hidden) return;
     const { g, W, H } = fitCanvas(cv), ink = css('--ink'), mute = css('--mute'), line = css('--line'), cob = css('--cobalt'), red = css('--red');
     const ml = 46, mr = 10, mt = 8, mb = 26, pw = W - ml - mr, ph = H - mt - mb;
+    if (sim.servo) {                                 // straight line from stall torque to no-load speed
+      const w0 = sim.svW0 * R2D, xmax = Math.ceil(w0 / 100) * 100, ymax = Math.ceil(sim.svTq * 4) / 4;
+      g.font = '13px "IBM Plex Sans Thai", sans-serif'; g.fillStyle = mute; g.strokeStyle = line; g.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) { const y = mt + ph - ph * k / 4; g.beginPath(); g.moveTo(ml, y); g.lineTo(ml + pw, y); g.stroke(); g.textAlign = 'right'; g.fillText(fx(ymax * k / 4, 2), ml - 6, y + 4); }
+      for (let k = 0; k <= 4; k++) { const x = ml + pw * k / 4; g.textAlign = 'center'; g.fillText(String(xmax * k / 4), x, H - 8); }
+      g.textAlign = 'left'; g.fillText('N·m', ml + 6, mt + 12); g.textAlign = 'right'; g.fillText(T('svTorqueX'), ml + pw, mt + 12);
+      g.strokeStyle = cob; g.lineWidth = 2.5; g.beginPath();
+      g.moveTo(ml, mt + ph - ph * sim.svTq / ymax); g.lineTo(ml + pw * w0 / xmax, mt + ph); g.stroke();
+      const S = sim.S, v = Math.abs(S.svW) * R2D, tq = Math.abs(S.svTau), x = ml + pw * Math.min(1, v / xmax), y = mt + ph - ph * Math.min(1, tq / ymax);
+      g.fillStyle = red; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill();
+      g.fillStyle = ink; g.textAlign = v / xmax > 0.6 ? 'right' : 'left'; g.fillText(T('torqueNow'), x + (v / xmax > 0.6 ? -9 : 9), y - 7);
+      return;
+    }
     const xmax = 20, ymax = Math.ceil(sim.Km * sim.Iset * 1000 / 50) * 50 || 50;
     g.font = '13px "IBM Plex Sans Thai", sans-serif'; g.fillStyle = mute; g.strokeStyle = line; g.lineWidth = 1;
     for (let k = 0; k <= 4; k++) { const y = mt + ph - ph * k / 4; g.beginPath(); g.moveTo(ml, y); g.lineTo(ml + pw, y); g.stroke(); g.textAlign = 'right'; g.fillText(String(Math.round(ymax * k / 4)), ml - 6, y + 4); }
@@ -1825,7 +2015,13 @@
     const rows = en
       ? [['CPU', cpu], ['RAM', b.ram], ['ADC', b.adc ? b.adc.bits + '-bit ' + b.adc.vref + ' V' : 'None (requires ADS1115)'], ['Wireless', radio], ['I/O Level', b.io], ['Power', b.power]]
       : [['ซีพียู', cpu], ['แรม', b.ram], ['ADC', b.adc ? b.adc.bits + ' บิต ' + b.adc.vref + ' V' : 'ไม่มี (ต้องใช้ ADS1115)'], ['สัญญาณไร้สาย', radio], ['ระดับขา I/O', b.io], ['กำลังไฟ', b.power]];
-    if (sim.rw ? key === stepKey() && role !== 'top' : role === 'top') {
+    if (sim.servo && key === stepKey() && role !== 'top') {
+      const esp = key === 'esp32';
+      rows.push(
+        [en ? 'Servo Pulses' : 'พัลส์เซอร์โว', esp ? (en ? 'LEDC hardware PWM, 50 Hz, 16-bit (ESP32Servo)' : 'PWM ฮาร์ดแวร์ LEDC 50 Hz 16 บิต (ESP32Servo)') : (en ? 'Timer1 interrupt, 50 Hz, 0.5 µs ticks (Servo.h)' : 'อินเทอร์รัปต์ Timer1 50 Hz ละเอียด 0.5 µs (Servo.h)')],
+        [en ? 'Pulse Jitter' : 'จังหวะพัลส์สั่น', esp ? (en ? '< 0.5 µs' : 'ต่ำกว่า 0.5 µs') : (en ? 'Mostly < 1 µs; a few µs now and then when another interrupt holds up Timer1' : 'ส่วนใหญ่ต่ำกว่า 1 µs บางครั้งคลาดไม่กี่ µs เมื่ออินเทอร์รัปต์อื่นมาขวาง Timer1')]
+      );
+    } else if (sim.rw ? key === stepKey() && role !== 'top' : !sim.cubeAct && role === 'top') {
       rows.push(
         [en ? 'STEP Generation' : 'สร้างพัลส์ STEP', (en ? 'Up to ~' : 'สูงสุดราว ') + b.stepMax.toLocaleString() + ' ' + T('spsUnit')],
         [en ? 'Pulse Method' : 'วิธีสร้างพัลส์', stepLib],
@@ -1835,7 +2031,16 @@
     if (role === 'obc') rows.push([en ? 'PID Loop Rate' : 'รอบคำนวณ PID', b.obcHz + (en ? ' Hz (jitter ~' : ' ครั้ง/วิ (สั่นราว ') + fx(b.obcJit * 1000, 1) + ' ms)']);
     if (role === 'hub') rows.push([en ? 'Sensor Read Rate' : 'อ่านเซนเซอร์', b.hubHz + (en ? ' Hz' : ' ครั้ง/วิ')]);
     const wheel = sim.rw && key === stepKey() && role !== 'top';
-    const roleTxt = en
+    const servo = sim.servo && key === stepKey() && role !== 'top';
+    const roleTxt = sim.servo ? (en ? {
+          top: 'On rig: Ground station, sends mode and target heading up and receives telemetry over wireless link.',
+          obc: 'In CubeSat: OBC fuses sensors and runs the attitude loop' + (servo ? ', and sends the servo its PWM pulses itself' : ', then sends servo angles to the Sensor Hub') + (key === 'rpi' ? ', plus runs Pi Camera.' : '.'),
+          hub: 'In CubeSat: Reads all sensors and streams packets to OBC' + (servo ? ', and sends the servo its PWM pulses as OBC commands.' : '.')
+        }[role] : {
+          top: 'บนแท่น: สถานีภาคพื้น ส่งโหมดและทิศเป้าหมายขึ้นไป รับข้อมูลกลับทางลิงก์ไร้สาย',
+          obc: 'ในดาวเทียม: OBC รวมค่าเซนเซอร์ คุมทิศ' + (servo ? ' แล้วส่งพัลส์ PWM ให้เซอร์โวเอง' : ' แล้วส่งมุมเซอร์โวให้บอร์ดอ่านเซนเซอร์') + (key === 'rpi' ? ' และต่อกล้อง' : ''),
+          hub: 'ในดาวเทียม: อ่านเซนเซอร์ทุกตัว ส่งแพ็กเก็ตให้ OBC' + (servo ? ' และส่งพัลส์ PWM ให้เซอร์โวตามที่ OBC สั่ง' : '')
+        }[role]) : en
       ? (sim.rw ? {
           top: 'On rig: Ground station, sends mode and target heading up and receives telemetry over wireless link.',
           obc: 'In CubeSat: OBC fuses sensors and runs PID' + (wheel ? ', and generates STEP pulses for the wheel ' + sim.P.driver : ', then sends wheel speed to the Sensor Hub') + (key === 'rpi' ? ', plus runs Pi Camera.' : '.'),
@@ -1864,7 +2069,7 @@
     const pinLabel = en ? 'pin' : 'ขา';
     const pinName = { esp32: { IO18: 'GPIO18', IO19: 'GPIO19', IO23: 'GPIO23', V33: '3V3', GND: 'GND', IO21: 'GPIO21', IO22: 'GPIO22', V5: '5V', GND_T: 'GND', GND_B: 'GND',
         IO4: 'GPIO4', IO32: 'GPIO32', IO33: 'GPIO33', IO34: 'GPIO34', IO35: 'GPIO35', IO16: 'GPIO16 (RX2)', IO17: 'GPIO17 (TX2)' },
-      uno: { D2: 'D2', D5: 'D5', D8: 'D8', IOREF: 'IOREF (5V)', V5: '5V', GND1: 'GND', GND_T: 'GND', GND2: 'GND', SDA: 'SDA', SCL: 'SCL', V33: '3.3V', D4: 'D4', D0: 'D0 (RX)', D1: 'D1 (TX)', A0: 'A0', A1: 'A1', A2: 'A2', A3: 'A3' },
+      uno: { D2: 'D2', D5: 'D5', D8: 'D8', D9: 'D9', IOREF: 'IOREF (5V)', V5: '5V', GND1: 'GND', GND_T: 'GND', GND2: 'GND', SDA: 'SDA', SCL: 'SCL', V33: '3.3V', D4: 'D4', D0: 'D0 (RX)', D1: 'D1 (TX)', A0: 'A0', A1: 'A1', A2: 'A2', A3: 'A3' },
       rpi: { GPIO18: `GPIO18 (${pinLabel} 12)`, GPIO23: `GPIO23 (${pinLabel} 16)`, GPIO24: `GPIO24 (${pinLabel} 18)`, V33: `3V3 (${pinLabel} 1)`, GND14: `GND (${pinLabel} 14)`, SDA: `GPIO2 SDA (${pinLabel} 3)`, SCL: `GPIO3 SCL (${pinLabel} 5)`, V5: `5V (${pinLabel} 2)`, GND: `GND (${pinLabel} 6)` } };
     const nm = (k, p) => B[k].short + ' ' + (pinName[k][p] || p);
     const col = en
@@ -1875,7 +2080,18 @@
     const R = [], head = t => R.push(`<tr><th colspan="3">${t}</th></tr>`);
     const row = (a, b, c) => R.push(`<tr><td>${a}</td><td>${b}</td><td><i style="background:${col[c][0]}"></i>${col[c][1]}</td></tr>`);
     const T_sig = RIG_SIG[ro.top], k = ro.top;
-    if (sim.rw) {
+    if (sim.servo) {
+      const sk = stepKey(), pin = sk === 'uno' ? 'D9' : 'IO18';
+      head((en ? 'On Rig · ' : 'บนแท่น · ') + B[k].label + (en ? ' (Ground Station)' : ' (สถานีภาคพื้น)'));
+      if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'orange'); row('HC-05 VCC / GND', nm('uno', 'V5') + (en ? ' / GND via breadboard' : ' / GND ผ่านเบรดบอร์ด'), 'red'); }
+      row(B[k].short + (en ? ' USB Port' : ' ช่อง USB'), en ? '5 V USB charger' : 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
+      head((en ? 'CubeSat Top · MG996R Servo + Weighted Arm (pulses from ' : 'บนหัวดาวเทียม · เซอร์โว MG996R + แขนถ่วง (พัลส์จาก ') + B[sk].short + ')');
+      row(nm(sk, pin), (en ? 'Servo header signal pin' : 'ขาสัญญาณของหัวเซอร์โว') + (sk === 'esp32' ? (en ? ' (3.3 V logic is enough for the MG996R)' : ' (ลอจิก 3.3 V สั่ง MG996R ได้)') : ''), 'orange');
+      row(en ? '2S Batt after switch & INA219 (LM2596 IN+)' : 'แบต 2S หลังสวิตช์และ INA219 (ขา IN+ ของ LM2596)', en ? 'UBEC IN+ (output jumper set to 6 V)' : 'UBEC ขาเข้า + (จัมเปอร์ขาออกตั้งที่ 6 V)', 'red');
+      row(en ? '2S Batt− (LM2596 IN−)' : 'แบต 2S ขั้วลบ (ขา IN− ของ LM2596)', en ? 'UBEC IN− (also the boards’ ground, so the signal has its return)' : 'UBEC ขาเข้า − (เป็นกราวด์เดียวกับบอร์ด สัญญาณจึงมีทางไหลกลับ)', 'black');
+      row(en ? 'UBEC OUT+ 6 V / OUT−' : 'UBEC ขาออก + 6 V / −', en ? 'Servo header + / − with 470 µF across' : 'หัวเซอร์โวขา + / − คร่อมตัวเก็บประจุ 470 µF', 'red');
+      row(en ? 'Servo lead: brown / red / orange' : 'สายเซอร์โว น้ำตาล / แดง / ส้ม', en ? 'Header GND / +6 V / signal' : 'หัวเซอร์โว GND / +6 V / สัญญาณ', 'brown');
+    } else if (sim.rw) {
       const sk = stepKey(), W = sk === 'uno' ? { STEP: 'D2', DIR: 'D5', EN: 'D8', VDD: 'IOREF' } : { STEP: 'IO18', DIR: 'IO19', EN: 'IO23', VDD: 'V33' };
       head((en ? 'On Rig · ' : 'บนแท่น · ') + B[k].label + (en ? ' (Ground Station)' : ' (สถานีภาคพื้น)'));
       if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'orange'); row('HC-05 VCC / GND', nm('uno', 'V5') + (en ? ' / GND via breadboard' : ' / GND ผ่านเบรดบอร์ด'), 'red'); }
@@ -1928,11 +2144,16 @@
     const boxR = (x, y, w, h, t, sub, hot) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${hot ? 'var(--cobalt)' : 'var(--zone)'}" stroke="var(--line)"/><text x="${x + w / 2}" y="${y + (sub ? h / 2 - 3 : h / 2 + 4)}" text-anchor="middle" style="${hot ? 'fill:#fff;stroke:none' : ''}">${t}</text>` + (sub ? `<text x="${x + w / 2}" y="${y + h / 2 + 13}" text-anchor="middle" style="font-size:11px;${hot ? 'fill:#fff;stroke:none' : ''}">${sub}</text>` : '');
     const ln = (x1, y1, x2, y2, t, dash, tx, ty) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--mute)" stroke-width="1.6" ${dash ? 'stroke-dasharray="5 4"' : ''}/>` + (t ? `<text x="${tx}" y="${ty}" style="font-size:11.5px">${t}</text>` : '');
     let s;
-    if (sim.rw) {
+    if (sim.cubeAct) {
       const sk = stepKey(), fromObc = sk === ro.obc, sx = fromObc ? 70 : 220;
       s = `<text x="6" y="16" style="font-weight:600">${A.onRig}</text><text x="182" y="16" style="font-weight:600">${A.onHead}</text><text x="6" y="176" style="font-weight:600">${A.inCube}</text>`;
-      s += ln(sx, 190, 232, 66, 'STEP/DIR', false, fromObc ? 162 : 232, 150) + ln(282, 46, 320, 46, 'A/B', false, 290, 39) + ln(375, 66, 375, 86, '', false);
-      s += boxR(10, 26, 110, 40, B[ro.top].short, A.gs) + boxR(182, 26, 100, 40, CS.DRIVERS[sim.P.driver].label, A.wDrv) + boxR(320, 26, 110, 40, A.motorWheel) + boxR(320, 86, 110, 30, A.encWheel);
+      if (sim.servo) {
+        s += ln(sx, 190, 360, 66, A.pwm, false, fromObc ? 196 : 300, 140) + ln(282, 46, 320, 46, '6 V', false, 289, 39);
+        s += boxR(10, 26, 110, 40, B[ro.top].short, A.gs) + boxR(182, 26, 100, 40, A.ubec) + boxR(320, 26, 110, 40, A.svArm);
+      } else {
+        s += ln(sx, 190, 232, 66, 'STEP/DIR', false, fromObc ? 162 : 232, 150) + ln(282, 46, 320, 46, 'A/B', false, 290, 39) + ln(375, 66, 375, 86, '', false);
+        s += boxR(10, 26, 110, 40, B[ro.top].short, A.gs) + boxR(182, 26, 100, 40, CS.DRIVERS[sim.P.driver].label, A.wDrv) + boxR(320, 26, 110, 40, A.motorWheel) + boxR(320, 86, 110, 30, A.encWheel);
+      }
       s += ln(40, 66, 40, 190, '', true) + `<text x="46" y="112" style="font-size:11.5px">${ro.link.label}</text><text x="46" y="128" id="archLink" style="font-size:11.5px"></text>`;
       s += boxR(10, 190, 120, 40, B[ro.obc].short, 'OBC', fromObc) + boxR(170, 190, 100, 40, B[ro.hub].short, A.hub, !fromObc);
     } else {
@@ -1948,8 +2169,24 @@
     if (sim.camOn) s += ln(70, 230, 70, 262, 'CSI', false, 76, 250) + boxR(10, 262, 120, 30, 'Pi Camera V2');
     $('arch').innerHTML = s;
     $('wireTable').innerHTML = wireTable();
-    $('codeTop').textContent = sim.rw ? codeStation() : codeTop(); $('codeHub').textContent = codeHub();
-    if (sim.rw) {
+    $('codeTop').textContent = sim.cubeAct ? codeStation() : codeTop(); $('codeHub').textContent = codeHub();
+    if (sim.servo) {
+      $('codeWheel').textContent = codeServo();
+      const sk = stepKey();
+      setText('codeTopNote', en
+        ? `${B[ro.top].label} acts as Ground Station, sending mode & target heading to OBC (${B[ro.obc].short})` + (ro.top === 'uno' ? '' : ' and printing returned telemetry.')
+        : `${B[ro.top].label} เป็นสถานีภาคพื้น ส่งโหมดและทิศเป้าหมายไปที่ OBC (${B[ro.obc].short})` + (ro.top === 'uno' ? '' : ' และพิมพ์ข้อมูลที่ดาวเทียมส่งกลับ'));
+      setText('codeWheelHead', en
+        ? (sk === ro.obc ? `Sample Code for ${B[sk].short} (OBC) Driving the Servo` : `Servo Addition for ${B[sk].short} (Sensor Hub)`)
+        : (sk === ro.obc ? `โค้ดตัวอย่างสำหรับ ${B[sk].short} (OBC) ที่คุมเซอร์โวเอง` : `ส่วนที่เพิ่มในโค้ด ${B[sk].short} (อ่านเซนเซอร์) เพื่อสั่งเซอร์โว`));
+      setText('codeWheelNote', en
+        ? (sk === ro.obc
+          ? `${B[sk].label} receives sensor packets from ${B[ro.hub].short} over UART, fuses gyro & compass, and swings the MG996R arm (${fx(sim.ratio, 2)} servo degrees per CubeSat degree).`
+          : `${B[sk].label} receives servo pulse widths (S lines) from OBC (${B[ro.obc].short}) over the shared serial link and sends them to the MG996R every 20 ms.`)
+        : (sk === ro.obc
+          ? `${B[sk].label} รับแพ็กเก็ตเซนเซอร์จาก ${B[ro.hub].short} ทาง UART รวมไจโรกับเข็มทิศ แล้วแกว่งแขน MG996R (เซอร์โวหมุน ${fx(sim.ratio, 2)} องศาต่อดาวเทียม 1 องศา)`
+          : `${B[sk].label} รับความกว้างพัลส์เป็นบรรทัด S จาก OBC (${B[ro.obc].short}) ทางสายซีเรียลเดียวกับที่ส่งค่าเซนเซอร์ แล้วส่งให้ MG996R ทุก 20 ms`));
+    } else if (sim.rw) {
       $('codeWheel').textContent = codeWheel();
       const sk = stepKey();
       setText('codeTopNote', en
@@ -1978,19 +2215,25 @@
   function updateLinkKv() {
     const en = I18N.getLang() === 'en', S = sim.S, ro = sim.roles, serLabel = en ? (ro.serial.labelEn || ro.serial.label) : ro.serial.label;
     const kv = en
-      ? (sim.rw ? [['Ground Station Link', ro.link.label], ['Wheel Command Bus', stepKey() === ro.obc ? 'On same board as OBC' : serLabel],
+      ? (sim.servo ? [['Ground Station Link', ro.link.label], ['Servo Command Bus', stepKey() === ro.obc ? 'On same board as OBC' : serLabel],
+          ['Latest Servo Cmd Latency', fx(S.lastLat * 1000, 2) + ' ms'], ['Servo Cmds Sent / Recv', S.sent + ' / ' + S.recv],
+          ['Serial Bandwidth Used', Math.round(S.serialUse * 100) + '%'], ['Sensor Packets at OBC', S.pktN.toLocaleString()]]
+        : sim.rw ? [['Ground Station Link', ro.link.label], ['Wheel Command Bus', stepKey() === ro.obc ? 'On same board as OBC' : serLabel],
           ['Latest Wheel Cmd Latency', fx(S.lastLat * 1000, 2) + ' ms'], ['Wheel Cmds Sent / Recv', S.sent + ' / ' + S.recv],
           ['Serial Bandwidth Used', Math.round(S.serialUse * 100) + '%'], ['Sensor Packets at OBC', S.pktN.toLocaleString()]]
         : [['Uplink to Rig', ro.link.label], ['Latest Latency', fx(S.lastLat * 1000, 1) + ' ms'], ['Cmds Sent / Recv / Lost', S.sent + ' / ' + S.recv + ' / ' + S.lost],
           ['CubeSat Internal Serial', serLabel], ['Serial Bandwidth Used', Math.round(S.serialUse * 100) + '%'], ['Sensor Packets at OBC', S.pktN.toLocaleString()]])
-      : (sim.rw ? [['ลิงก์กับสถานีภาคพื้น', ro.link.label], ['ทางส่งคำสั่งล้อ', stepKey() === ro.obc ? 'อยู่ในบอร์ดเดียวกับ OBC' : ro.serial.label],
+      : (sim.servo ? [['ลิงก์กับสถานีภาคพื้น', ro.link.label], ['ทางส่งคำสั่งเซอร์โว', stepKey() === ro.obc ? 'อยู่ในบอร์ดเดียวกับ OBC' : ro.serial.label],
+          ['หน่วงคำสั่งเซอร์โวล่าสุด', fx(S.lastLat * 1000, 2) + ' ms'], ['คำสั่งเซอร์โว ส่ง / ถึง', S.sent + ' / ' + S.recv],
+          ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]
+        : sim.rw ? [['ลิงก์กับสถานีภาคพื้น', ro.link.label], ['ทางส่งคำสั่งล้อ', stepKey() === ro.obc ? 'อยู่ในบอร์ดเดียวกับ OBC' : ro.serial.label],
           ['หน่วงคำสั่งล้อล่าสุด', fx(S.lastLat * 1000, 2) + ' ms'], ['คำสั่งล้อ ส่ง / ถึง', S.sent + ' / ' + S.recv],
           ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]
         : [['ลิงก์ขึ้นแท่น', ro.link.label], ['หน่วงล่าสุด', fx(S.lastLat * 1000, 1) + ' ms'], ['คำสั่งส่ง / ถึง / หาย', S.sent + ' / ' + S.recv + ' / ' + S.lost],
           ['ซีเรียลในดาวเทียม', ro.serial.label], ['ใช้แบนด์วิดท์ซีเรียล', Math.round(S.serialUse * 100) + '%'], ['แพ็กเก็ตเซนเซอร์ที่ OBC ได้', S.pktN.toLocaleString()]]);
     const html = kv.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
     const el = $('linkKv'); if (el.innerHTML !== html) el.innerHTML = html;
-    const al = document.getElementById('archLink'); if (al) al.textContent = sim.rw ? T('arch.rwLink') : T('arch.slingLink', fx(S.lastLat * 1000, 1), S.lost);
+    const al = document.getElementById('archLink'); if (al) al.textContent = sim.cubeAct ? T('arch.rwLink') : T('arch.slingLink', fx(S.lastLat * 1000, 1), S.lost);
   }
   function codeTop() {
     const p = sim.P, k = `200.0 * ${p.ms} * ${p.gear} / 360.0`, b = sim.roles.top;
@@ -2095,13 +2338,14 @@ void loop() {
 }`;
   }
   // reaction-wheel method: the board on the frame is a ground station
-  const CMD_HELP = 'H 45 = คุมทิศ 45°   O 60 = วงโคจรคาบ 60 วิ   P 90 = หมุนดาวเทียมแบบวงเปิด 90°   X = ปลดมอเตอร์ล้อ';
+  const CMD_HELP = 'H 45 = คุมทิศ 45°   O 60 = วงโคจรคาบ 60 วิ   P 90 = หมุนดาวเทียมแบบวงเปิด 90°   X = ปลดมอเตอร์ล้อ', CMD_HELP_RW = CMD_HELP;
+  const CMD_HELP_SV = 'H 45 = คุมทิศ 45° (ต้องอยู่ในช่วงที่แขนพาไปถึง)   P 10 = หมุนดาวเทียมแบบวงเปิด 10° จากจุดอ้างอิง   X = หยุดส่งพัลส์เซอร์โว';
   function codeStation() {
-    const b = sim.roles.top;
+    const b = sim.roles.top, CMD_HELP = sim.servo ? CMD_HELP_SV : CMD_HELP_RW;
     if (b === 'uno') return `// Arduino Uno + HC-05 สถานีภาคพื้น ส่งคำสั่งให้ OBC (Raspberry Pi) ทาง Bluetooth
 // HC-05 ใช้ขา 0/1 ร่วมกับ USB จึงพิมพ์คำสั่งเองไม่ได้ ตัวอย่างนี้ส่งชุดคำสั่งตามเวลา (ถอด HC-05 ตอนอัปโหลด)
 // ${CMD_HELP}
-const char *PLAN[] = {"H 0", "H 90", "H 180", "O ${sim.P.orbitT}", "X"};
+const char *PLAN[] = ${sim.servo ? '{"P 10", "P -10", "P 0", "X"}' : `{"H 0", "H 90", "H 180", "O ${sim.P.orbitT}", "X"}`};
 const unsigned long STEP_MS = 30000;            // เปลี่ยนคำสั่งทุก 30 วินาที
 
 void setup() {
@@ -2299,6 +2543,132 @@ void loop() {
   }
 }`;
   }
+  // the board that makes the servo's pulses: a fragment for the sensor hub, or the whole ESP32 OBC
+  function codeServo() {
+    const p = sim.P, sk = stepKey();
+    const parse = `  while (Serial.available()) {                   // บรรทัด "S <µs>" หรือ "X" จาก OBC
+    char c = Serial.read();
+    if (c != '\\n') { if (cn < sizeof(cmd) - 1) cmd[cn++] = c; continue; }
+    cmd[cn] = 0; cn = 0;
+    if (cmd[0] == 'S') { if (!arm.attached()) arm.attach(SERVO_PIN, 500, 2500); arm.writeMicroseconds(constrain(atoi(cmd + 1), 500, 2500)); }
+    if (cmd[0] == 'X') arm.detach();             // หยุดส่งพัลส์ เซอร์โวปล่อยมอเตอร์
+  }`;
+    if (sk === 'uno') return `// เพิ่มในโค้ด Arduino Uno (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R ด้วย Servo.h
+// MG996R: ไฟ 6 V จาก UBEC (ไม่ใช่ขา 5V ของ Uno), กราวด์ร่วมกัน, สายส้มเข้าขา 9
+#include <Servo.h>
+const int SERVO_PIN = 9;                         // Servo.h ใช้ Timer1 ขา 9 และ 10 จึงใช้ analogWrite ไม่ได้
+Servo arm;
+char cmd[16];
+byte cn = 0;
+
+// ---- ใน setup()
+  arm.attach(SERVO_PIN, 500, 2500);              // 500–2500 µs = 0–180° ของ MG996R
+  arm.writeMicroseconds(1500);                   // แขนอยู่กลาง
+
+// ---- ใน loop() ก่อนบรรทัด if ((long)(micros() - next) < 0) return;
+${parse}`;
+    if (sk === sim.roles.hub) return `// เพิ่มในโค้ด ESP32 (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R ด้วย ESP32Servo
+// MG996R: ไฟ 6 V จาก UBEC, กราวด์ร่วมกัน, สายส้มเข้า GPIO18 (ลอจิก 3.3 V สั่งได้)
+#include <ESP32Servo.h>
+const int SERVO_PIN = 18;
+Servo arm;
+char cmd[16];
+byte cn = 0;
+
+// ---- ใน setup()
+  ESP32PWM::allocateTimer(0);
+  arm.setPeriodHertz(50);                        // พัลส์ทุก 20 ms จากวงจร LEDC ไม่สะดุดตอนอ่าน I²C
+  arm.attach(SERVO_PIN, 500, 2500);
+  arm.writeMicroseconds(1500);
+
+// ---- ใน loop() ก่อนบรรทัด if ((long)(micros() - next) < 0) return;
+${parse}`;
+    return `#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <ESP32Servo.h>
+// ESP32 (OBC) คุมเซอร์โวเอง: รับ CSV จาก Uno ทาง UART2 (GPIO16) รวมไจโรกับเข็มทิศ แล้วแกว่งแขนถ่วง
+// แขนหมุนทางหนึ่ง ดาวเทียมหมุนสวนอีกทาง (กฎข้อที่ 3 ของนิวตัน) มุมเซอร์โวเพิ่ม = แขนทวนเข็ม = ดาวเทียมตามเข็ม
+// ${CMD_HELP_SV}
+const int SERVO_PIN = 18;
+const float RATIO = ${fx(sim.ratio, 2)};                     // (J ดาวเทียม + J แขน) / J แขน: เซอร์โวหมุนกี่องศาต่อดาวเทียม 1 องศา
+const float KP = ${fx(sim.kpSV, 2)}, KI = ${fx(sim.kiSV, 3)}, KD = ${fx(sim.kdSV, 2)};   // ค่าจากหน้านี้
+const float CF_TAU = ${fx(p.cfTau, 1)};                      // ค่าคงที่ฟิลเตอร์ (วิ)
+const float SWEEP = ${p.svRate} * DEG_TO_RAD;          // ความเร็วกวาดแขนในโหมดวงเปิด (rad/s)
+const float SV_MAX = ${fx(0.9 * sim.svW0, 2)};                    // ความเร็วแขนสูงสุดที่สั่ง (rad/s) ไม่เกินที่ MG996R ทำได้
+const float GYRO_LSB = 131.0 * 57.2958;          // LSB ต่อ rad/s ที่ช่วง ±250 °/s
+float MAG_X0 = 0, MAG_Y0 = 0, GYRO_BIAS = 0;     // ใส่ค่าจากการสอบเทียบ (เข็มทิศ: หมุนดาวเทียมด้วยมือ 1 รอบ)
+Servo arm;
+WiFiUDP udp;
+IPAddress station;
+char line[96];
+byte n = 0;
+char mode = 'P';
+float psi = 0, integ = 0, ref = 0, sv = HALF_PI, goal = HALF_PI, svRef = HALF_PI;
+float svRate = 0, rateLp = 0, cmdLp = 0;
+unsigned long last = 0;
+
+float wrapPi(float a) { while (a > PI) a -= TWO_PI; while (a < -PI) a += TWO_PI; return a; }
+void writeArm(float a) {                         // มุมเซอร์โว 0…π → 500…2500 µs
+  sv = constrain(a, 0, PI);
+  arm.writeMicroseconds(500 + lroundf(sv / PI * 2000));
+}
+void command(char *c) {
+  float v = atof(c + 1);
+  mode = c[0]; integ = 0; svRate = 0; cmdLp = 0;
+  if (mode == 'X') { arm.detach(); return; }
+  if (!arm.attached()) arm.attach(SERVO_PIN, 500, 2500);
+  if (mode == 'H') ref = v * DEG_TO_RAD;
+  if (mode == 'P') goal = constrain(svRef + RATIO * v * DEG_TO_RAD, 0, PI);   // วงเปิด: เซอร์โวหมุน RATIO เท่าของมุมที่ต้องการ
+}
+
+void setup() {
+  Serial2.begin(115200, SERIAL_8N1, 16, 17);     // Uno TX → GPIO16 ผ่านตัวแบ่งแรงดัน
+  WiFi.softAP("cubesat-obc", "cubesat123");
+  udp.begin(4210);
+  ESP32PWM::allocateTimer(0);
+  arm.setPeriodHertz(50);
+  arm.attach(SERVO_PIN, 500, 2500);
+  writeArm(HALF_PI);                             // เริ่มที่แขนกลาง ไปได้ทั้งสองทาง
+}
+
+void loop() {
+  char b[32];
+  int len = udp.parsePacket();
+  if (len > 0) { len = udp.read(b, sizeof(b) - 1); b[len] = 0; station = udp.remoteIP(); command(b); }
+  while (Serial2.available()) {
+    char c = Serial2.read();
+    if (c != '\\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
+    line[n] = 0; n = 0;
+    long v[11]; byte k = 0;                      // gz, ax, ay, az, mx, my, mz, แสง 4 ช่อง
+    for (char *t = strtok(line, ","); t && k < 11; t = strtok(NULL, ",")) v[k++] = atol(t);
+    unsigned long now = micros();
+    float dt = (now - last) * 1e-6; last = now;
+    if (k < 7 || dt > 0.1) continue;
+    float rate = -v[0] / GYRO_LSB - GYRO_BIAS;   // ไจโร Z ชี้ขึ้น หมุนตามเข็มอ่านเป็นลบ
+    float magPsi = atan2f(v[5] - MAG_Y0, v[4] - MAG_X0);
+    psi += rate * dt;
+    psi += dt / (CF_TAU + dt) * wrapPi(magPsi - psi);
+    if (mode == 'P') { float st = SWEEP * dt; writeArm(sv + constrain(goal - sv, -st, st)); }
+    if (mode == 'H') {
+      float e = wrapPi(ref - psi);
+      if (fabsf(e) < 0.26 && sv > 0 && sv < PI) integ = constrain(integ + e * dt, -1, 1);
+      float a = 1 - expf(-dt / 0.12);            // เกลี่ยไจโรกับส่วนที่แขนทำเองเท่ากัน ความหน่วงของเซอร์โวจึงหักกันพอดี
+      rateLp += (rate - rateLp) * a; cmdLp += (svRate / RATIO - cmdLp) * a;
+      float want = KP * e + KI * integ - KD * (rateLp - cmdLp);   // ดาวเทียมควรหมุนเร็วเท่าไร (rad/s)
+      float prev = sv;
+      writeArm(sv + constrain(want * RATIO, -SV_MAX, SV_MAX) * dt);
+      svRate = (sv - prev) / dt;
+    }
+    static byte tick = 0;
+    if (++tick >= 10 && station) {
+      tick = 0;
+      udp.beginPacket(station, 4211);
+      udp.printf("T %.1f %.1f", psi * RAD_TO_DEG, sv * RAD_TO_DEG);   // ทิศ (องศา) และมุมเซอร์โว (องศา)
+      udp.endPacket();
+    }
+  }
+}`;
+  }
   function codeHub() {
     const esp = sim.roles.hub === 'esp32', baud = sim.roles.serial.baud, hz = sim.bHub.hubHz;
     return `#include <Wire.h>
@@ -2349,8 +2719,9 @@ void loop() {
   let chart = 'att';
   let lastLeg = '';
   function legend() {
-    const leg = T('leg'), L = leg[chart].slice();
+    const leg = T('leg'), L = (sim.servo && chart === 'mot' ? leg.motSv : sim.servo && chart === 'scope' ? leg.scopeSv : leg[chart]).slice();
     if (sim.rw && chart === 'att') L[3] = leg.attRw(fx(sim.ratio, 1));
+    if (sim.servo && chart === 'att') L[3] = leg.attSv(fx(sim.ratio, 1));
     if (sim.rw && chart === 'mot') L[0] = [leg.motRw, '--cobalt'];
     const html = L.map(([t, c, d]) => `<span><i style="background:var(${c});${d ? 'opacity:.6' : ''}"></i>${t}</span>`).join('');
     if (html !== lastLeg) { $('legend').innerHTML = html; lastLeg = html; }
@@ -2407,6 +2778,11 @@ void loop() {
       panel(g, ml, mt, pw, H - mt - mb, t0, t1, [
         { x: d.t, y: d.phi, c: C.red, w: 1.4 }, { x: d.t, y: d.ref, c: C.mute, dash: true, w: 1.6 },
         { x: d.t, y: d.psi, c: C.cob, w: 2 }, { x: d.t, y: d.thc, c: C.ink, w: 2 }], { title: T('chartAttTitle'), minSpan: 10 });
+    } else if (chart === 'mot' && sim.servo) {
+      const d = windowSeries(win, ['rpm', 'iamp', 'enc']), h3 = (H - mt - mb - 16) / 3;
+      panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: T('degPerSec'), minSpan: 20 });
+      panel(g, ml, mt + h3 + 8, pw, h3, t0, t1, [{ x: d.t, y: d.iamp, c: C.red }], { title: 'A', lo: 0, hi: Math.max(0.3, sim.svIst * 1.05) });
+      panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.enc, c: C.ink }], { title: T('chartSvAng'), lo: -5, hi: 185 });
     } else if (chart === 'mot') {
       const d = windowSeries(win, ['rpm', 'iamp', 'lag']), h3 = (H - mt - mb - 16) / 3;
       panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: 'rpm', minSpan: 2 });
@@ -2425,6 +2801,21 @@ void loop() {
     const xs = [], ia = [], ib = [];
     const stride = Math.max(1, Math.floor(n / (pw * 2)));
     for (let k = 0; k < n; k += stride) { const i = (sc.i - n + k + sc.n) % sc.n; xs.push(k * dt); ia.push(sc.ia[i]); ib.push(sc.ib[i]); }
+    if (sim.servo) {                                 // servo current and the PWM line (high for 0.5–2.5 ms every 20 ms)
+      panel(g, ml, mt, pw, hA, 0, n * dt || win, [{ x: xs, y: ia, c: C.cob, w: 1.8 }], { title: T('scopeSvCur'), lo: 0, hi: Math.max(0.3, sim.svIst * 1.05) });
+      const y1 = mt + hA + 14, hP = hS * 1.6;
+      g.fillStyle = C.mute; g.textAlign = 'right'; g.fillText('PWM', ml - 6, y1 + hP / 2 + 4);
+      g.strokeStyle = C.ink; g.lineWidth = 1.4; g.beginPath(); let prev = null;
+      for (let k = 0; k < n; k++) {
+        const i = (sc.i - n + k + sc.n) % sc.n, yy = sc.st[i] ? y1 + 2 : y1 + hP, x = ml + k / n * pw;
+        if (prev === null) g.moveTo(x, yy); else if (yy !== prev) { g.lineTo(x, prev); g.lineTo(x, yy); } prev = yy;
+      }
+      g.lineTo(ml + pw, prev === null ? y1 + hP : prev); g.stroke();
+      g.fillStyle = C.mute; g.textAlign = 'center';
+      for (let k = 0; k <= 4; k++) { g.textAlign = k === 0 ? 'left' : k === 4 ? 'right' : 'center'; g.fillText(fx(win * 1000 * k / 4, win < 0.01 ? 1 : 0) + ' ms', ml + pw * k / 4, H - 6); }
+      g.textAlign = 'right'; g.fillText(sim.S.svOn ? T('scopePwm', sim.S.svUs) : '–', ml + pw, mt + 13);
+      return;
+    }
     const I = Math.max(0.2, sim.Iset * 1.15);
     panel(g, ml, mt, pw, hA, 0, n * dt || win, [{ x: xs, y: ia, c: C.cob, w: 1.8 }, { x: xs, y: ib, c: C.red, w: 1.8 }], { title: T('scopeCurTitle'), lo: -I, hi: I });
     const y1 = mt + hA + 10, y2 = y1 + hS + 6;

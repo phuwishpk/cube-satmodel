@@ -146,7 +146,7 @@ footer a,.notes a{color:var(--cobalt)}
 <header class="strip"><div class="in">
   <div class="ttl">
   <h1 data-i18n="h.title">แท่นจำลอง CubeSat แขวนสลิง</h1>
-  <p class="lede" data-i18n="h.lede">ดาวเทียมห้อยจากสาย หมุนได้สองวิธี: ล้อปฏิกิริยาที่ติดบนหัวดาวเทียม หรือมอเตอร์บนแท่นบิดหัวสลิง ตัวดาวเทียมเลือกได้สองโมเดลของจริง คือ Universal 2U Cubesat และ ArduSat 1U ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
+  <p class="lede" data-i18n="h.lede">ดาวเทียมห้อยจากสาย หมุนได้สามวิธี: เซอร์โวบนหัวดาวเทียมแกว่งแขนถ่วง (กฎข้อที่ 3 ของนิวตัน แขนไปทางหนึ่ง ตัวดาวเทียมหมุนสวนอีกทาง) ล้อปฏิกิริยาบนหัวดาวเทียม หรือมอเตอร์บนแท่นบิดหัวสลิง ตัวดาวเทียมเลือกได้สองโมเดลของจริง คือ Universal 2U Cubesat และ ArduSat 1U ข้างในมีบอร์ด ESP32, Arduino Uno และ Raspberry Pi 4 กับเซนเซอร์ 7 ชนิด ทุกส่วนคำนวณตามฟิสิกส์ทุก 25 ไมโครวินาที</p>
   </div>
   <div class="head-actions">
     <div class="theme" role="group" aria-label="ภาษา" data-i18n-aria="langGroup">
@@ -187,8 +187,8 @@ footer a,.notes a{color:var(--cobalt)}
     <span class="k" id="kPhi">หัวแขวน φ</span><span class="v num" id="hPhi">–</span>
     <span class="k" data-i18n="hud.twist">สลิงบิด</span><span class="v num" id="hTwist">–</span>
     <span class="k" id="kRpm">มอเตอร์</span><span class="v num" id="hRpm">–</span>
-    <span class="k" data-i18n="hud.amp">กระแสเฟส</span><span class="v num" id="hAmp">–</span>
-    <span class="k" data-i18n="hud.slip">สเต็ปหลุด</span><span class="v num" id="hSlip">0</span>
+    <span class="k" id="kAmp">กระแสเฟส</span><span class="v num" id="hAmp">–</span>
+    <span class="k" id="kSlip">สเต็ปหลุด</span><span class="v num" id="hSlip">0</span>
     <span class="k" data-i18n="hud.time">เวลาจำลอง</span><span class="v num" id="hTime">0.0 วิ</span>
   </div>
   </div>
@@ -214,7 +214,8 @@ footer a,.notes a{color:var(--cobalt)}
       <div class="grp">
         <h3 data-i18n="ctl.method">วิธีหมุนดาวเทียม</h3>
         <div class="seg" id="actSeg">
-          <button data-act="rw" aria-pressed="true" data-i18n="ctl.actRw">ล้อปฏิกิริยาบนดาวเทียม</button>
+          <button data-act="servo" aria-pressed="true" data-i18n="ctl.actServo">เซอร์โวแกว่งแขนถ่วง</button>
+          <button data-act="rw" aria-pressed="false" data-i18n="ctl.actRw">ล้อปฏิกิริยาบนดาวเทียม</button>
           <button data-act="sling" aria-pressed="false" data-i18n="ctl.actSling">บิดสลิงจากด้านบน</button>
         </div>
         <p class="note" id="actNote"></p>
@@ -232,7 +233,8 @@ footer a,.notes a{color:var(--cobalt)}
       <div class="grp" data-for="pos">
         <div class="row"><label for="topTarget" id="lblTopTarget">มุมหัวแขวนเป้าหมาย</label><output id="topTargetOut" for="topTarget">0°</output>
           <input type="range" id="topTarget" min="-360" max="360" step="1" value="0"></div>
-        <div class="btns"><button class="btn q" data-deg="-90">−90°</button><button class="btn q" data-deg="0">0°</button><button class="btn q" data-deg="90">90°</button><button class="btn q" data-deg="180">180°</button><button class="btn q" data-deg="+360" data-i18n="ctl.turn1">หมุนอีก 1 รอบ</button></div>
+        <div class="btns" id="qBtns"><button class="btn q" data-deg="-90">−90°</button><button class="btn q" data-deg="0">0°</button><button class="btn q" data-deg="90">90°</button><button class="btn q" data-deg="180">180°</button><button class="btn q" data-deg="+360" data-i18n="ctl.turn1">หมุนอีก 1 รอบ</button></div>
+        <div class="btns" id="svBtns" hidden><button class="btn qs" data-sv="lo" data-i18n="ctl.svLo">แขนสุดทาง 0°</button><button class="btn qs" data-sv="-5">−5°</button><button class="btn qs" data-sv="mid" data-i18n="ctl.svMid">แขนกลาง 90°</button><button class="btn qs" data-sv="+5">+5°</button><button class="btn qs" data-sv="hi" data-i18n="ctl.svHi">แขนสุดทาง 180°</button></div>
       </div>
       <div class="grp" data-for="orbit" hidden>
         <div class="row"><label for="orbitT" data-i18n="ctl.orbitT">คาบวงโคจรย่อเวลา</label><output id="orbitTOut">60 วิ</output>
@@ -248,8 +250,9 @@ footer a,.notes a{color:var(--cobalt)}
         <div class="row"><label for="kd" data-i18n="ctl.kd">Kd (หน่วงการแกว่ง)</label><output id="kdOut">1.7 วิ</output><input type="range" id="kd" min="0" max="5" step="0.1" value="1.7"></div>
         <div class="row"><label for="cfTau" data-i18n="ctl.cfTau">ค่าคงที่ฟิลเตอร์ไจโร+เข็มทิศ</label><output id="cfTauOut">2.0 วิ</output><input type="range" id="cfTau" min="0.2" max="10" step="0.1" value="2"></div>
         <p class="note" id="kdHint"></p>
+        <p class="note" id="reachNote" hidden></p>
         <h3 data-i18n="ctl.cal">สอบเทียบเซนเซอร์</h3>
-        <div class="btns"><button class="btn" id="calGyro" data-i18n="ctl.calGyro">สอบเทียบไจโร (นิ่ง 2 วิ)</button><button class="btn" id="calMag" data-i18n="ctl.calMag">สอบเทียบเข็มทิศ (หมุน 1 รอบ)</button></div>
+        <div class="btns"><button class="btn" id="calGyro" data-i18n="ctl.calGyro">สอบเทียบไจโร (นิ่ง 2 วิ)</button><button class="btn" id="calMag">สอบเทียบเข็มทิศ (หมุน 1 รอบ)</button></div>
         <p class="note" id="calState"></p>
       </div>
       <div class="grp" data-for="off" hidden>
@@ -264,7 +267,27 @@ footer a,.notes a{color:var(--cobalt)}
     </div>
 
     <div class="panel" id="tab-mot" role="tabpanel" hidden>
-      <div class="grp">
+      <div class="grp" id="svGrp" hidden>
+        <h3 data-i18n="sv.head">เซอร์โว MG996R กับแขนถ่วง</h3>
+        <div class="row"><label for="armMass" data-i18n="sv.mass">ตุ้มทองเหลืองต่อข้าง (Ø24 มม.)</label><output id="armMassOut">96 g</output><input type="range" id="armMass" min="0.02" max="0.1" step="0.002" value="0.096"></div>
+        <div class="row"><label for="svRate" data-i18n="sv.rate">ความเร็วกวาดแขน (โหมดวงเปิด)</label><output id="svRateOut">90 °/วิ</output><input type="range" id="svRate" min="10" max="400" step="10" value="90"></div>
+        <div class="row"><label for="svV" data-i18n="sv.v">ไฟจาก UBEC</label><select id="svV"><option value="5">5 V</option><option value="6" selected>6 V</option></select></div>
+        <p class="note" id="svNote"></p>
+      </div>
+      <div class="grp" id="svLive" hidden>
+        <h3 data-i18n="sv.live">ค่าสดจากเซอร์โว</h3>
+        <dl class="kv">
+          <dt data-i18n="sv.ang">มุมเซอร์โว (เทียบตัวดาวเทียม)</dt><dd id="svAng">–</dd>
+          <dt data-i18n="sv.us">ความกว้างพัลส์ที่ได้รับ</dt><dd id="svUs">–</dd>
+          <dt data-i18n="sv.spd">ความเร็วแขน</dt><dd id="svSpd">–</dd>
+          <dt data-i18n="sv.tq">แรงบิดมอเตอร์ที่เพลา</dt><dd id="svTq">–</dd>
+          <dt data-i18n="sv.cur">กระแสเซอร์โว (จาก UBEC)</dt><dd id="svCur">–</dd>
+          <dt data-i18n="sv.ratio">เซอร์โวหมุน : ดาวเทียมหมุน</dt><dd id="svRatio">–</dd>
+          <dt data-i18n="sv.range">ดาวเทียมหมุนได้ตลอดช่วงแขน</dt><dd id="svRange">–</dd>
+          <dt data-i18n="sv.board">บอร์ดที่ส่งพัลส์</dt><dd id="svBoard">–</dd>
+        </dl>
+      </div>
+      <div class="grp" id="motGrp">
         <div class="row"><label for="motor" data-i18n="mot.motor">มอเตอร์</label><select id="motor"></select></div>
         <div class="row"><label for="driver" data-i18n="mot.driver">ไดรเวอร์</label><select id="driver"></select></div>
         <div class="row"><label for="ms" data-i18n="mot.ms">ไมโครสเต็ป</label><select id="ms"></select></div>
@@ -277,7 +300,7 @@ footer a,.notes a{color:var(--cobalt)}
         <p class="note" id="drvNote"></p>
         <p class="note" id="rwMotNote" hidden></p>
       </div>
-      <div class="grp">
+      <div class="grp" id="motLive">
         <h3 data-i18n="mot.live">ค่าสดจากขดลวด</h3>
         <div class="kv"><dt data-i18n="mot.pha">เฟส A</dt><dd id="mIa">–</dd></div><div class="bar"><i id="bIa"></i></div>
         <div class="kv"><dt data-i18n="mot.phb">เฟส B</dt><dd id="mIb">–</dd></div><div class="bar b"><i id="bIb"></i></div>
@@ -295,8 +318,8 @@ footer a,.notes a{color:var(--cobalt)}
         </dl>
       </div>
       <div class="grp">
-        <h3 data-i18n="mot.curve">แรงบิดดึงออกเทียบความเร็ว</h3>
-        <p class="note" data-i18n="mot.curveNote">เส้นคือแรงบิดสูงสุดที่มอเตอร์ทำได้ที่ความเร็วนั้นด้วยแรงดันและกระแสที่ตั้งไว้ จุดคือสภาวะตอนนี้</p>
+        <h3 id="curveHead">แรงบิดดึงออกเทียบความเร็ว</h3>
+        <p class="note" id="curveNote">เส้นคือแรงบิดสูงสุดที่มอเตอร์ทำได้ที่ความเร็วนั้นด้วยแรงดันและกระแสที่ตั้งไว้ จุดคือสภาวะตอนนี้</p>
         <div class="fig" id="tsWrap"><canvas id="tsCurve"></canvas></div>
       </div>
     </div>
@@ -349,7 +372,7 @@ footer a,.notes a{color:var(--cobalt)}
         <dl class="kv"><dt data-i18n="sen.dsT">อุณหภูมิ (ละเอียด 0.0625 °C)</dt><dd id="sDs">–</dd></dl></div>
       <div class="card"><h3>INA219 <small data-i18n="sen.inaSub">กระแสและแรงดันแบต 2S · I²C 0x40</small></h3>
         <dl class="kv"><dt data-i18n="sen.inaV">แรงดันแบต</dt><dd id="sV">–</dd><dt data-i18n="sen.inaI">กระแส</dt><dd id="sI">–</dd><dt data-i18n="sen.inaP">กำลังไฟฟ้า</dt><dd id="sP">–</dd><dt data-i18n="sen.inaSoc">ประจุคงเหลือ (3000 mAh)</dt><dd id="sSoc">–</dd><dt data-i18n="sen.inaRun">ใช้งานได้อีกราว</dt><dd id="sRun">–</dd></dl></div>
-      <div class="card"><h3>AS5600 <small id="encSub">เอนโค้เดอร์แม่เหล็กหลังมอเตอร์ · I²C 0x36</small></h3>
+      <div class="card" id="encCard"><h3>AS5600 <small id="encSub">เอนโค้เดอร์แม่เหล็กหลังมอเตอร์ · I²C 0x36</small></h3>
         <dl class="kv"><dt id="encWhat">มุมแกนมอเตอร์ (12 บิต)</dt><dd id="sEnc">–</dd><dt data-i18n="sen.encE">คลาดจากสเต็ปที่สั่ง</dt><dd id="sEncE">–</dd></dl></div>
       <div class="card"><h3>Pi Camera V2 <small>IMX219 8 MP · CSI</small></h3>
         <p class="note" id="sCam">มุมมองกว้าง 62.2° × 48.8° ภาพจากกล้องแสดงที่มุมล่างขวาของฉาก</p></div>
@@ -400,8 +423,8 @@ footer a,.notes a{color:var(--cobalt)}
   <div class="head">
     <div class="tabs" role="tablist" id="chTabs">
       <button class="tab" role="tab" aria-selected="true" data-chart="att" data-i18n="ch.att">ทิศและมุม</button>
-      <button class="tab" role="tab" aria-selected="false" data-chart="mot" data-i18n="ch.mot">มอเตอร์</button>
-      <button class="tab" role="tab" aria-selected="false" data-chart="scope" data-i18n="ch.scope">สโคปขดลวด</button>
+      <button class="tab" role="tab" aria-selected="false" data-chart="mot" id="chMot">มอเตอร์</button>
+      <button class="tab" role="tab" aria-selected="false" data-chart="scope" id="chScope">สโคปขดลวด</button>
       <button class="tab" role="tab" aria-selected="false" data-chart="sen" data-i18n="ch.sen">เซนเซอร์</button>
     </div>
     <select id="win" aria-label="ช่วงเวลาที่แสดง" data-i18n-aria="win">
@@ -423,8 +446,11 @@ footer a,.notes a{color:var(--cobalt)}
   </div>
   <div>
     <h2 data-i18n="notes.eqTitle">สมการหลักที่ใช้</h2>
-    <span class="eq">v = R·i + L·di/dt ∓ K<sub>m</sub>·ω·sin/cos(50θ)</span>
-    <span class="eq">τ = K<sub>m</sub>(−i<sub>A</sub> sin 50θ + i<sub>B</sub> cos 50θ) − τ<sub>d</sub> sin 200θ</span>
+    <span class="eq" id="eqStep1">v = R·i + L·di/dt ∓ K<sub>m</sub>·ω·sin/cos(50θ)</span>
+    <span class="eq" id="eqStep2">τ = K<sub>m</sub>(−i<sub>A</sub> sin 50θ + i<sub>B</sub> cos 50θ) − τ<sub>d</sub> sin 200θ</span>
+    <span class="eq" id="eqSv1" hidden>(J<sub>c</sub> + J<sub>a</sub>)·ω<sub>c</sub> − J<sub>a</sub>·α̇ = L, dL/dt = −k·θ<sub>c</sub> − c·ω<sub>c</sub> + τ<sub>air</sub></span>
+    <span class="eq" id="eqSv2" hidden>Δθ<sub>c</sub> = J<sub>a</sub> / (J<sub>c</sub> + J<sub>a</sub>) · Δα, &nbsp;J<sub>a</sub> = 2m·r² + J<sub>bar</sub></span>
+    <span class="eq" id="eqSv3" hidden>τ<sub>servo</sub> = τ<sub>stall</sub>(u − α̇/ω<sub>0</sub>), &nbsp;u = (α<sub>pulse</sub> − α)/4°, |u| ≤ 1</span>
     <span class="eq" id="eqSling">J<sub>c</sub>·α<sub>c</sub> = k(φ − θ<sub>c</sub>) + c(ω<sub>φ</sub> − ω<sub>c</sub>) + τ<sub>ลม</sub></span>
     <span class="eq" id="eqRw1" hidden>J<sub>c</sub>·α<sub>c</sub> = −τ<sub>ล้อ</sub> − k·θ<sub>c</sub> − c·ω<sub>c</sub> + τ<sub>ลม</sub></span>
     <span class="eq" id="eqRw2" hidden>J<sub>w</sub>(α<sub>c</sub> + α<sub>ล้อ</sub>) = τ<sub>ล้อ</sub> = τ<sub>มอเตอร์</sub> − τ<sub>เสียดทาน</sub></span>
@@ -437,6 +463,7 @@ footer a,.notes a{color:var(--cobalt)}
       <li data-i18n="notes.est2">อัตราสเต็ปสูงสุดและการสั่นของจังหวะพัลส์ขึ้นกับโค้ดจริงของแต่ละบอร์ด</li>
       <li data-i18n="notes.est3">ค่า η ของสลิงตีเกลียว สนามแฝงในตัวดาวเทียม และกำลังไฟของบอร์ด</li>
       <li data-i18n="notes.est4">ไม่ได้จำลองการแกว่งด้านข้างแบบลูกตุ้มและระยะคลอนของเกียร์</li>
+      <li data-i18n="notes.est6">เซอร์โว MG996R ใช้แรงบิด ความเร็ว กระแสหยุดนิ่ง และช่วงตาย 5 µs ตามดาต้าชีต ส่วนความเฉื่อยของโรเตอร์ผ่านเฟือง (ราว 1.5 × 10⁻³ kg·m²) แรงเสียดทานเฟือง และช่วงที่ขับเต็มแรง 4° เป็นค่าประมาณ</li>
       <li data-i18n="notes.est5">ล้อเหล็ก Ø70 × 8 มม. (J ราว 1.5 × 10⁻⁴ kg·m²) และแรงเสียดทานในลูกปืนมอเตอร์เป็นค่าประมาณ</li>
     </ul>
   </div>
