@@ -1,10 +1,13 @@
-// Servo method: an MG996R on top of the CubeSat swings a weighted arm; the reaction turns the CubeSat the other way
-// (Newton's third law). Every expected number below is worked out by hand from the hardware, not from sim.js:
-//   arm: two 96 g brass weights, 41 mm from the shaft on the 2U (34 mm on ArduSat), on a 106 mm aluminium bar
-//   cube: 0.85 kg × (0.1² + 0.1²) / 12 = 1.42e-3 kg·m² plus servo, cradle, yoke ≈ 1.6e-3 kg·m²
-//   so a 90° swing of the arm turns the 2U about 16° the other way (ArduSat about 15°)
+// Servo method: an MG996R 360° (continuous rotation) servo on top of the CubeSat spins a disc with brass weights round
+// its rim; the reaction turns the CubeSat the other way (Newton's third law), as many turns as you like.
+// Every expected number below is worked out by hand from the hardware, not from sim.js:
+//   wheel (2U): 8 brass weights Ø16 mm, 20 g each, centres 42 mm from the shaft, on a Ø102 × 3 mm aluminium disc
+//     J = 8·0.020·(0.042² + 0.008²/2) + ½·0.0662·0.051² + horn ≈ 3.74e-4 kg·m²
+//   cube (2U): 0.85·(0.1² + 0.1²)/12 + servo, cradle, yoke ≈ 1.58e-3 kg·m²
+//   so the wheel turns (1.58e-3 + 3.74e-4) / 3.74e-4 ≈ 5.2 times as far as the cube (ArduSat ≈ 5.7)
+//   MG996R 360° at 6 V: 0.15 s/60° → 400 °/s; the cube spins at most 400 / 5.2 ≈ 77 °/s
 global.window = global; require(require('path').join(__dirname, '..', 'sim.js')); const CS = window.CubeSim;
-const R2D = 180 / Math.PI, D2R = Math.PI / 180;
+const R2D = 180 / Math.PI;
 function run(s, sec) { for (let t = 0; t < sec; t += 0.05) s.advance(0.05); }
 let fails = 0, n = 0;
 function check(name, ok, detail) {
@@ -16,76 +19,84 @@ const servoSim = (o) => new CS.Sim(Object.assign({ act: 'servo', air: 0 }, o || 
 // 1. the servo is the method a new page starts with
 { const s = new CS.Sim(); check('default method is the servo', s.P.act === 'servo' && s.servo === true, 'act ' + s.P.act); }
 
-// 2. Newton's third law: arm turns counter-clockwise (servo angle up) → the CubeSat turns clockwise, about 16°
-for (const [sat, lo, hi] of [['2u', 14, 19], ['ardusat', 12, 17.5]]) {
+// 2. Newton's third law, many turns: wheel counter-clockwise → CubeSat clockwise, about 5.2 wheel turns per cube turn
+for (const [sat, lo, hi] of [['2u', 5.0, 5.45], ['ardusat', 5.45, 5.95]]) {
   const s = servoSim({ sat, mass: CS.SATS[sat].mass });
   run(s, 1);
-  const sv0 = s.S.sv, h0 = s.S.thc;
-  s.P.topTarget = 90 / s.ratio; s.applyMode();      // ask for the heading a 90° arm swing gives
-  run(s, 3);
-  const dArm = (s.S.sv - sv0) * R2D, dCube = (s.S.thc - h0) * R2D;
-  check(`${sat}: arm swings about 90° counter-clockwise`, dArm > 85 && dArm < 95, 'arm ' + dArm.toFixed(1) + '°');
-  check(`${sat}: cube turns ${lo}–${hi}° clockwise (opposite to the arm)`, dCube > lo && dCube < hi, 'cube ' + dCube.toFixed(2) + '°');
-  // 3. the cube stops when the arm stops: no wheel-like coasting
+  const w0 = s.S.sv, h0 = s.S.thc;
+  s.P.topTarget = 720; s.applyMode();                // open loop: two full turns
+  run(s, 25);
+  const dW = (s.S.sv - w0) * R2D, dC = (s.S.thc - h0) * R2D;
+  check(`${sat}: wheel turns counter-clockwise, cube clockwise`, dW > 0 && dC > 0, 'wheel ' + dW.toFixed(0) + '°, cube ' + dC.toFixed(1) + '°');
+  check(`${sat}: wheel turns ${lo}–${hi}× as far as the cube`, dW / dC > lo && dW / dC < hi, 'ratio ' + (dW / dC).toFixed(3));
+  check(`${sat}: open loop gets near two turns (600–760°)`, dC > 600 && dC < 760, 'cube ' + dC.toFixed(1) + '°');
+}
+
+// 3. the wheel stops, so does the cube (a short move: on a long spin the air drag takes some spin away from the whole
+//    satellite, so it drifts back slowly afterwards, as a real one would)
+{
+  const s = servoSim(); run(s, 1);
+  s.P.topTarget = 20; s.applyMode(); run(s, 3);
   const h1 = s.S.thc; run(s, 5);
-  check(`${sat}: cube stays put after the arm stops`, Math.abs(s.S.wc * R2D) < 0.3 && Math.abs((s.S.thc - h1) * R2D) < 0.3,
-    'rate ' + (s.S.wc * R2D).toFixed(3) + '°/s, drift ' + ((s.S.thc - h1) * R2D).toFixed(3) + '°');
+  check('cube stays put after the wheel stops', Math.abs((s.S.thc - h1) * R2D) < 0.3, 'drift ' + ((s.S.thc - h1) * R2D).toFixed(3) + '°');
 }
 
-// 4. a 180° servo only reaches so far: a +60° request parks the arm on its end stop and flags it
+// 4. neutral pulses (1500 µs) do not creep the wheel
 {
-  const s = servoSim(); run(s, 0.5);
-  s.P.topTarget = 60; s.applyMode(); run(s, 4);
-  const sv = s.S.sv * R2D, cube = s.S.thc * R2D;
-  check('+60° request: arm ends at its 180° end, not beyond', sv > 175 && sv < 182, 'servo ' + sv.toFixed(1) + '°');
-  check('+60° request: cube only gets about +16°', cube > 13 && cube < 20, 'cube ' + cube.toFixed(2) + '°');
-  check('+60° request: end stop is reported', s.S.svSat === true);
+  const s = servoSim(); run(s, 1);
+  const w0 = s.S.sv; run(s, 5);
+  check('neutral pulse holds the wheel still', Math.abs((s.S.sv - w0) * R2D) < 0.1, 'moved ' + ((s.S.sv - w0) * R2D).toFixed(3) + '°');
 }
 
-// 5. 5 µs dead band (≈ 0.45° of servo angle): tiny requests do not move the arm, a 2° request does
+// 5. orbit mode: the cube keeps turning at 360° per period (60 s → 6 °/s)
 {
-  const s = servoSim(); run(s, 0.5);
-  const sv0 = s.S.sv;
-  s.P.topTarget = 0.04; s.applyMode(); run(s, 1);
-  check('0.04° request stays inside the dead band', Math.abs((s.S.sv - sv0) * R2D) < 0.05, 'moved ' + ((s.S.sv - sv0) * R2D).toFixed(3) + '°');
-  s.P.topTarget = 2; s.applyMode(); run(s, 1);
-  check('2° request moves the arm', Math.abs((s.S.sv - sv0) * R2D) > 5, 'moved ' + ((s.S.sv - sv0) * R2D).toFixed(2) + '°');
+  const s = servoSim(); run(s, 1);
+  s.setMode('calgyro'); run(s, 3);
+  s.setMode('orbit'); run(s, 15);
+  const a0 = s.S.thc; run(s, 10);
+  const rate = (s.S.thc - a0) * R2D / 10;
+  check('orbit: cube turns about 6 °/s', rate > 4.5 && rate < 7.5, rate.toFixed(2) + ' °/s');
 }
 
-// 6. power: the servo runs from the 2S pack through a 6 V UBEC; a swing costs watts, holding still almost nothing
+// 6. compass calibration: the wheel turns the cube a full turn by itself
 {
-  const s = servoSim(); run(s, 2);
-  const rest = s.S.pCube; let peak = 0;
-  s.P.topTarget = 15; s.applyMode();
-  for (let t = 0; t < 1.5; t += 0.01) { s.advance(0.01); peak = Math.max(peak, s.S.pCube); }
-  run(s, 2); const after = s.S.pCube;
-  check('a swing draws more than 1 W extra', peak - rest > 1, 'rest ' + rest.toFixed(2) + ' W, peak ' + peak.toFixed(2) + ' W');
-  check('holding still adds under 0.1 W', Math.abs(after - rest) < 0.1, 'after ' + after.toFixed(2) + ' W');
+  const s = servoSim(); run(s, 1);
+  const a0 = s.S.thc; let maxTurn = 0;
+  s.setMode('calmag');
+  for (let t = 0; t < 40; t += 0.05) { s.advance(0.05); maxTurn = Math.max(maxTurn, Math.abs(s.S.thc - a0) * R2D); }
+  check('compass calibration finishes', s.S.magCal === true && s.S.mode === 'pos', 'mode ' + s.S.mode);
+  check('the cube turned a full turn during it', maxTurn > 360, 'turned ' + maxTurn.toFixed(0) + '°');
 }
 
-// 7. closed loop on the OBC, every board choice: hold a heading 8° away
+// 7. closed loop far away: hold 120° from rest, every board choice
 for (const top of ['esp32', 'uno', 'rpi']) {
   const s = servoSim({ topBoard: top }); run(s, 1);
   s.setMode('calgyro'); run(s, 3);
-  const ref = (s.S.psiHatU * R2D + 8 + 360) % 360;
-  s.P.headingRef = Math.round(ref); s.setMode('hold'); run(s, 15);
-  const e = ((s.P.headingRef - s.S.psiHatU * R2D) % 360 + 540) % 360 - 180, sv = s.S.sv * R2D;
-  check(`hold 8° away, top ${top}: estimate on target`, Math.abs(e) < 1, 'error ' + e.toFixed(2) + '°, servo ' + sv.toFixed(1) + '°');
-  check(`hold 8° away, top ${top}: arm inside 0–180°`, sv >= -1 && sv <= 181);
+  s.P.headingRef = 120; s.setMode('hold'); run(s, 30);
+  const e = ((120 - s.S.psiHatU * R2D) % 360 + 540) % 360 - 180;
+  check(`hold 120°, top ${top}: estimate on target`, Math.abs(e) < 2, 'error ' + e.toFixed(2) + '°');
 }
 
-// 8. compass calibration needs a full turn, which a 180° servo cannot give: the sim turns the CubeSat by hand
+// 8. the wheel has a top speed: a hard push in hold mode saturates it, and it says so
 {
   const s = servoSim(); run(s, 1);
-  const sv0 = s.S.sv;
-  s.setMode('calmag'); run(s, 40);
-  check('hand-turned compass calibration finishes', s.S.magCal === true && s.S.mode === 'pos', 'mode ' + s.S.mode);
-  check('servo holds the arm during the hand turn', Math.abs((s.S.sv - sv0) * R2D) < 1, 'arm moved ' + ((s.S.sv - sv0) * R2D).toFixed(2) + '°');
-  check('the hand lets go: cube at rest again', Math.abs(s.S.wc * R2D) < 0.5, 'rate ' + (s.S.wc * R2D).toFixed(2) + '°/s');
+  s.setMode('calgyro'); run(s, 3);
+  s.P.headingRef = Math.round((s.S.psiHatU * R2D % 360 + 360) % 360); s.setMode('hold'); run(s, 3);
+  s.push(1); s.push(1); s.push(1);                   // 1.8 rad/s ≈ 103 °/s, more than 77 °/s
+  let sat = false; for (let t = 0; t < 4; t += 0.05) { s.advance(0.05); sat = sat || s.S.svSat; }
+  check('a hard push saturates the wheel and is reported', sat);
 }
 
-// 9. orbit needs endless turning: refused with the servo
-{ const s = servoSim(); run(s, 0.2); s.setMode('orbit'); check('orbit mode is refused with the servo', s.S.mode !== 'orbit', 'mode ' + s.S.mode); }
+// 9. power: the servo runs from the 2S pack through a 6 V UBEC; spinning costs about a watt, standing still almost nothing
+{
+  const s = servoSim(); run(s, 2);
+  const rest = s.S.pCube;
+  s.setMode('orbit'); run(s, 8);
+  const spin = s.S.pCube;
+  s.setMode('off'); run(s, 6);
+  check('spinning draws more than 0.5 W extra', spin - rest > 0.5, 'rest ' + rest.toFixed(2) + ' W, spinning ' + spin.toFixed(2) + ' W');
+  check('no pulses: back near the resting draw', Math.abs(s.S.pCube - rest) < 0.1, 'off ' + s.S.pCube.toFixed(2) + ' W');
+}
 
 // 10. the other two methods still turn the CubeSat as before
 {

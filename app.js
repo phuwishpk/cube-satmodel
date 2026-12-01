@@ -10,7 +10,7 @@
   const compass = d => { const n = T('compass'); return n[Math.round(CS.wrap360(d) / 45) % 8]; };
 
   // ------------------------------------------------------------------ settings memory
-  const KEY = 'cubesat-rig-v3';                     // v3: three ways of turning the CubeSat (servo arm / reaction wheel / sling)
+  const KEY = 'cubesat-rig-v4';                     // v4: the servo method spins a weighted wheel (360° servo)
   function clean(o) {
     const out = {};
     if (!o || typeof o !== 'object') return out;
@@ -29,10 +29,11 @@
   }
   function loadSaved() {
     try {
-      const v3 = localStorage.getItem(KEY);
-      if (v3) return clean(JSON.parse(v3));
-      const old = clean(JSON.parse(localStorage.getItem('cubesat-rig-v2') || 'null'));   // earlier visit: open on the new servo method
-      delete old.act; delete old.wire; delete old.wd;
+      const now = localStorage.getItem(KEY);
+      if (now) return clean(JSON.parse(now));
+      // an earlier visit: keep its satellite, boards and sensors, but open on the servo wheel with its own settings
+      const old = clean(JSON.parse(localStorage.getItem('cubesat-rig-v3') || localStorage.getItem('cubesat-rig-v2') || 'null'));
+      for (const k of ['act', 'wire', 'wd', 'armMass', 'svN', 'svRate']) delete old[k];
       return old;
     } catch (e) { return {}; }
   }
@@ -681,8 +682,8 @@
   // ---------------- reaction wheel or servo on top of the CubeSat (assembly frame, mm; top panel outer face at Y 99.45)
   // A printed deck covers the open top frame. Wheel: the NEMA17 stands on four printed pillars, shaft up, with the
   // flywheel on the shaft; an AS5600 under the motor reads a magnet on the rear shaft; the driver sits on a perfboard
-  // carrier on the −X side. Servo: an MG996R stands in a printed cradle with its output shaft on the spin axis and a
-  // brass dumbbell on the horn; the carrier holds a 6 V UBEC and the servo's 3-pin header instead. Either way a yoke over
+  // carrier on the −X side. Servo: an MG996R 360° stands in a printed cradle with its output shaft on the spin axis and an
+  // aluminium wheel with brass weights round its rim on the horn; the carrier holds a 6 V UBEC and the servo's 3-pin header instead. Either way a yoke over
   // the top carries the sling stud on the spin axis, and the magnetometer moves to a printed pedestal under the cube,
   // as far as possible from the motor's magnet.
   const RW = { deck: 102.45, rear: 110.45, cross: 184.45, tip: 212.45 };
@@ -757,7 +758,7 @@
     return g;
   }
 
-  // ---------------- servo method: MG996R in a printed cradle, shaft on the spin axis, brass dumbbell on the horn
+  // ---------------- servo method: MG996R 360° in a printed cradle, shaft on the spin axis, a weighted wheel on the horn
   // MG996R (datasheet 40.7 × 19.7 × 42.9 mm): servo frame X along the case, origin on the output shaft, Y up from the
   // case bottom. Ears 2.5 mm thick, 26.5 mm up, 54 mm tip to tip; the lead leaves the far end near the bottom.
   const SVG = { x0: -10.2, x1: 30.5, w: 19.7, ear: 26.5, earL: 54, top: 36.5, spline: 42.9, base: 2 };
@@ -766,7 +767,7 @@
     const cv = document.createElement('canvas'); cv.width = 512; cv.height = 230; const g = cv.getContext('2d');
     g.fillStyle = '#1b1c20'; g.fillRect(0, 0, 512, 230);
     g.fillStyle = '#e8e8e4'; g.font = '700 76px "Chakra Petch", sans-serif'; g.fillText('MG996R', 30, 98);
-    g.font = '500 34px "IBM Plex Sans Thai", sans-serif'; g.fillText('METAL GEAR  11 kgf·cm @ 6 V', 30, 160);
+    g.font = '500 34px "IBM Plex Sans Thai", sans-serif'; g.fillText('360°  METAL GEAR  11 kgf·cm', 30, 160);
     g.fillRect(30, 182, 452, 3);
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
@@ -795,32 +796,30 @@
       for (const z of [-5, 5]) at(cyl(2.7, 2.7, 1.8, mats.steel, 6), x, y0 + SVG.ear + 2.5 + 0.9, z, sv);
     }
     const servo = buildServo(); servo.position.y = y0; sv.add(servo); P.servo = servo;
-    // horn, aluminium bar and the two brass weights turn together
+    // horn, a 3 mm aluminium disc and the brass weights round its rim turn together
     const arm = new THREE.Group(); arm.position.y = y0 + SVG.spline; sv.add(arm); P.svArm = arm;
-    const R = CS.ARM[G === SAT_GEO.ardusat ? 'ardusat' : '2u'] * 1000, Lb = 2 * R + 24;
+    const R = CS.ARM[G === SAT_GEO.ardusat ? 'ardusat' : '2u'] * 1000, Rd = R + 9;
     at(cyl(4.5, 4.5, 5.4, mats.white, 20), 0, -0.7, 0, arm);                                  // horn hub over the spline
     at(cyl(10.5, 10.5, 2.5, mats.white, 32), 0, 0.75, 0, arm);                                 // round horn
-    at(box(Lb, 4, 12, mats.alu), 0, 4, 0, arm);                                                // 12 × 4 mm bar
-    for (const x of [-8, 0, 8]) at(cyl(2.7, 2.7, 1.6, mats.steel, 6), x, 6.8, 0, arm);
-    at(box(14, 0.4, 3, mats.red), R - 22, 6.2, 0, arm);                                        // paint mark: which end is which
-    const ws = [];
-    for (const x of [-R, R]) {
-      const w = new THREE.Group(); w.position.set(x, 6, 0); arm.add(w); ws.push(w);
-      at(cyl(12, 12, 1, mats.brass, 36), 0, 0.5, 0, w).userData.wt = true;                     // scaled to the weight's height
-      at(cyl(2.7, 2.7, 1.8, mats.steel, 6), 0, 1.9, 0, w).userData.cap = true;
-    }
-    P.svWeights = ws;
+    at(cyl(Rd, Rd, 3, mats.alu, 72), 0, 3.5, 0, arm);                                          // disc
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; at(cyl(2.7, 2.7, 1.6, mats.steel, 6), 8 * Math.cos(a), 5.8, 8 * Math.sin(a), arm); }
+    at(box(R - 21, 0.4, 3, mats.red), (R + 1) / 2, 5.2, 0, arm);                               // paint mark so the turning shows (stops short of the weights)
+    const ws = new THREE.Group(); ws.position.y = 5; arm.add(ws); ws.userData.R = R; P.svWeights = ws;
     shade(sv);
     return sv;
   }
-  // brass cylinders Ø24 mm: height from the mass (8.5 g/cm³)
+  // brass cylinders Ø16 mm stood round the disc, as many as asked; height from the mass (8.5 g/cm³)
   function armWeights3D() {
     const P = satParts[satKey]; if (!P || !P.svWeights) return;
-    const h = sim.P.armMass / (8500 * Math.PI * 0.012 * 0.012) * 1000;
-    for (const w of P.svWeights) w.children.forEach(o => {
-      if (o.userData.wt) { o.scale.y = h; o.position.y = h / 2; }
-      if (o.userData.cap) o.position.y = h + 0.9;
-    });
+    const ws = P.svWeights, R = ws.userData.R, n = Math.round(sim.P.svN), h = sim.P.armMass / (8500 * Math.PI * 0.008 * 0.008) * 1000;
+    if (ws.userData.key === n + '|' + h) return; ws.userData.key = n + '|' + h;
+    while (ws.children.length) ws.remove(ws.children[0]);
+    for (let k = 0; k < n; k++) {
+      const a = k * TAU / n, x = R * Math.cos(a), z = R * Math.sin(a);
+      at(cyl(8, 8, h, mats.brass, 28), x, h / 2, z, ws);
+      at(cyl(2.7, 2.7, 1.8, mats.steel, 6), x, h + 0.9, z, ws);
+    }
+    shade(ws);
   }
   function buildUbec() {                             // 6 V / 3 A switching BEC in blue heat-shrink, 24 × 17 × 7 mm
     const g = new THREE.Group();
@@ -1565,7 +1564,7 @@
     rigParts.magnet.rotation.y = -(S.thm - S.thm0);
     const yc = cube.position.y, y0 = yc + attachY(), y1 = rigParts.yClamp, L = y1 - y0;
     if (sim.rw) rigParts.flywheel.rotation.y = rigParts.rwRear.rotation.y = -sim.wheel();
-    if (sim.servo) rigParts.svArm.rotation.y = S.sv - Math.PI / 2;            // servo angle grows counter-clockwise seen from above
+    if (sim.servo) rigParts.svArm.rotation.y = S.sv;                          // the wheel's angle grows counter-clockwise seen from above
     for (const f of rigParts.flags) { const ang = S.thc + (phi - S.thc) * f.f; f.g.position.set(0, y0 + L * f.f, 0); f.g.rotation.y = Math.PI / 2 - ang; }
     const r = Math.max(p.wd / 2000, 0.00045) * 1.25, pos = rigParts.stripe.geometry.attributes.position;
     for (let i = 0; i <= 40; i++) { const f = i / 40, ang = S.thc + (phi - S.thc) * f; pos.setXYZ(i, Math.sin(ang) * r, y0 + L * f, -Math.cos(ang) * r); }
@@ -1604,7 +1603,7 @@
     [() => CS.BOARDS[sim.roles.top].short + ' + ' + sim.P.driver, () => rigParts.tmc, [-0.04, 0.03, 0], 'brd', () => !sim.cubeAct, false],
     [() => CS.BOARDS[sim.roles.top].short + ' (' + T('lblGround') + ')', () => slots.top, [0, 0.045, 0], 'brd', () => sim.cubeAct, false],
     [() => T('lblWheel') + ' NEMA17 + ' + sim.P.driver, () => rigParts.flywheel, [0, 0.014, 0], 'mot', () => sim.rw, false],
-    [() => T('lblServo') + ' MG996R', () => rigParts.svArm, [0, 0.03, 0], 'mot', () => sim.servo, false],
+    [() => T('lblServo') + ' MG996R 360°', () => rigParts.svArm, [0, 0.03, 0], 'mot', () => sim.servo, false],
     [() => T('lblSling'), () => rigParts.flags[1].g, [0.03, 0.03, 0], 'wire', null, false],
     [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.1 : 0.15, 0], 'sen', () => !sim.cubeAct, 'far'],
     [() => satKey === 'ardusat' ? 'ArduSat 1U' : 'CubeSat 2U', () => cube, () => [0, satKey === 'ardusat' ? 0.2 : 0.25, 0], 'sen', () => sim.cubeAct, 'far'],
@@ -1685,18 +1684,6 @@
     document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     document.querySelectorAll('#tab-ctl [data-for]').forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(m); });
     $('modeNote').textContent = sim.servo ? (T('modeNoteSv.' + m, fx(sim.ratio, 1)) || '') : sim.rw ? (T('modeNoteRw.' + m, fx(sim.ratio, 1)) || '') : (T('modeNote.' + m) || '');
-    const ob = document.querySelector('#modeSeg button[data-mode=orbit]');
-    if (ob) { ob.disabled = sim.servo; ob.title = sim.servo ? T('orbitOffSv') : ''; }
-    $('qBtns').hidden = sim.servo; $('svBtns').hidden = !sim.servo; $('reachNote').hidden = !sim.servo;
-    svTargetRange();
-  }
-  // servo: the open-loop target can only go as far as the arm's two ends, counted from the reference set on entering
-  const svEnds = () => { const r = sim.S.svRef, k = R2D / sim.ratio; return [-r * k, (Math.PI - r) * k, (Math.PI / 2 - r) * k]; };
-  function svTargetRange() {
-    const el = $('topTarget'); if (!el) return;
-    if (sim.servo) { const [lo, hi] = svEnds(); el.min = Math.ceil(lo); el.max = Math.floor(hi); }
-    else { el.min = Math.min(-360, sim.P.topTarget); el.max = Math.max(360, sim.P.topTarget); }
-    el.value = sim.P.topTarget;
   }
   const stepKey = () => sim.cubeAct ? (sim.roles.obc === 'esp32' ? 'esp32' : sim.roles.hub) : sim.roles.top;   // board that makes the STEP (or servo) pulses
   // all the words and controls that depend on how the CubeSat is turned
@@ -1704,22 +1691,22 @@
     const rw = sim.rw, sv = sim.servo, top = sim.cubeAct, B = CS.BOARDS, tx = (id, t) => { const el = $(id); if (el) el.textContent = t; };
     const pick = (a, b, c) => sv ? a : rw ? b : c;                // servo, wheel, sling
     document.querySelectorAll('#actSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.act === sim.P.act)));
-    const one = sim.P.sat === 'ardusat', r = fx(sim.ratio, 1), range = Math.round(180 / sim.ratio);
+    const one = sim.P.sat === 'ardusat', r = fx(sim.ratio, 1), fast = sv ? Math.round(sim.svW0 / sim.ratio * R2D) : 0;   // servo: fastest CubeSat spin, °/s
     document.querySelectorAll('#satSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sat === sim.P.sat)));
     tx('satNote', one ? T('satNoteArdu', B[sim.roles.hub].short, B[sim.roles.obc].short, fx(CS.SATS.ardusat.mass, 2)) : T('satNote2u', fx(CS.SATS['2u'].mass, 2)));
-    tx('actNote', pick(T('actNoteSv', r, range), T('actNoteRw', r), T('actNoteSling')));
+    tx('actNote', pick(T('actNoteSv', r, fast), T('actNoteRw', r), T('actNoteSling')));
     tx('modePos', pick(T('modePosSv'), T('modePosRw'), T('modePosSling')));
     tx('lblTopTarget', pick(T('lblTargetSv'), T('lblTargetRw'), T('lblTargetSling')));
-    tx('orbitNote', rw ? T('orbitNoteRw', fx(sim.ratio * 60 / sim.P.orbitT, 1)) : T('orbitNoteSling'));
+    tx('orbitNote', top ? T('orbitNoteRw', fx(sim.ratio * 60 / sim.P.orbitT, 1)) : T('orbitNoteSling'));
     tx('offNote', pick(T('offNoteSv'), T('offNoteRw'), T('offNoteSling')));
     tx('kPhi', pick(T('kPhiSv'), T('kPhiRw'), T('kPhiSling'))); tx('kRpm', pick(T('kRpmSv'), T('kRpmRw'), T('kRpmSling')));
     tx('kAmp', sv ? T('kAmpSv') : T('hudAmp')); tx('kSlip', sv ? T('kSlipSv') : T('hudSlip'));
     tx('viewHead', pick(T('viewHeadSv'), T('viewHeadRw'), T('viewHeadSling')));
-    tx('calMag', sv ? T('calMagSv') : T('calMag'));
+    tx('calMag', T('calMag'));
     tx('chMot', sv ? T('chMotSv') : T('chMot')); tx('chScope', sv ? T('chScopeSv') : T('chScope'));
     $('svGrp').hidden = !sv; $('svLive').hidden = !sv; $('motGrp').hidden = sv; $('motLive').hidden = sv;
     tx('curveHead', sv ? T('svCurve') : T('curveHead')); tx('curveNote', sv ? T('svCurveNote') : T('curveNote'));
-    tx('svNote', T('svNote', r, range, fx(sim.Ja * 1e4, 2)));
+    tx('svNote', T('svNote', r, fast, fx(sim.Ja * 1e4, 2)));
     $('VsRow').hidden = rw; $('gearRow').hidden = rw; $('rwMotNote').hidden = !rw;
     tx('lblVmax', rw ? T('lblVmaxRw') : T('lblVmaxSling'));
     tx('rwMotNote', T('rwMotNote', Math.round(sim.wMax * 60 / TAU)));
@@ -1793,7 +1780,8 @@
       bindSelect('wire', 'wire', Object.entries(CS.WIRES).map(([k, w]) => [k, I18N.simLabel('WIRES', k, w.label)]), false),
       bindSelect('gyroFs', 'gyroFs', null, true), bindSelect('dlpf', 'dlpf', null, true),
       bindRange('armMass', 'armMass', v => Math.round(v * 1000) + ' g', () => { armWeights3D(); applyMethodUI(); }),
-      bindRange('svRate', 'svRate', v => v + ' ' + T('degPerSec')),
+      bindSelect('svN', 'svN', null, true, () => { armWeights3D(); applyMethodUI(); }),
+      bindRange('svRate', 'svRate', v => v + ' ' + T('degPerSec') + ' (' + fx(v / 6, 0) + ' rpm)'),
       bindSelect('svV', 'svV', null, true, () => { applyMethodUI(); drawTorque(); })
     ];
     fillMs(); kdHint();
@@ -1801,20 +1789,12 @@
     document.querySelectorAll('#satSeg button').forEach(b => b.addEventListener('click', () => setSat(b.dataset.sat)));
     document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.mode === 'pos') sim.stopHere();
-      // the servo only reaches a few degrees either way: start holding where the CubeSat points now
-      if (sim.servo && b.dataset.mode === 'hold' && sim.S.mode !== 'hold') sim.P.headingRef = Math.round(CS.wrap360(sim.S.psiHatU * R2D)) % 360;
       sim.setMode(b.dataset.mode); syncAll(); showMode();
     }));
     document.querySelectorAll('.q').forEach(b => b.addEventListener('click', () => {
       const d = b.dataset.deg, v = d[0] === '+' ? sim.P.topTarget + parseFloat(d) : parseFloat(d);
       if (sim.S.mode !== 'pos') { sim.setMode('pos'); showMode(); }
       sim.set('topTarget', Math.max(-1800, Math.min(1800, v))); const t = $('topTarget'); t.min = Math.min(-360, sim.P.topTarget); t.max = Math.max(360, sim.P.topTarget); binds[0].sync(); save();
-    }));
-    document.querySelectorAll('.qs').forEach(b => b.addEventListener('click', () => {
-      if (sim.S.mode !== 'pos') { sim.stopHere(); sim.setMode('pos'); }
-      const [lo, hi, mid] = svEnds(), k = b.dataset.sv;
-      const v = k === 'lo' ? lo : k === 'hi' ? hi : k === 'mid' ? mid : Math.max(lo, Math.min(hi, sim.P.topTarget + parseFloat(k)));
-      sim.set('topTarget', v); showMode(); binds[0].show(); save();
     }));
     $('pushL').addEventListener('click', () => sim.push(-1));
     $('pushR').addEventListener('click', () => sim.push(1));
@@ -1862,11 +1842,7 @@
     $('drvNote').textContent = I18N.simField('DRIVERS', sim.P.driver, 'note', D.note);
   }
   function kdHint() {
-    if (sim.servo) {
-      $('kdHint').textContent = T('kdHintSv', fx(sim.ratio, 1));
-      const [lo, hi] = sim.svReach().map(a => Math.round(CS.wrap360(a * R2D)));
-      setText('reachNote', T('reachNote', lo, hi)); return;
-    }
+    if (sim.servo) { $('kdHint').textContent = T('kdHintSv', fx(sim.ratio, 1), Math.round(sim.wMaxSv * 60 / TAU)); return; }
     if (sim.rw) { $('kdHint').textContent = T('kdHintRw', fx(sim.ratio, 1)); return; }
     const kd2 = 2 * Math.sqrt(sim.Jc / sim.kw) * Math.sqrt(1 + sim.P.kp) * 0.7;
     $('kdHint').textContent = T('kdHintSling', fx(kd2, 1));
@@ -1883,7 +1859,7 @@
     setText('hPhi', sim.cubeAct ? sgn(S.wc * R2D, 1) + ' ' + T('degPerSec') : sgn(phi, 1) + '°');
     setText('hTwist', sgn(phi - S.thc * R2D, 1) + '°');
     if (sim.servo) {
-      setText('hRpm', fx(S.sv * R2D, 1) + '°'); setText('hAmp', fx(S.svI, 2) + ' A'); setText('hSlip', S.svOn ? S.svUs + ' µs' : '–');
+      setText('hRpm', sgn(S.svW * 60 / TAU, 1) + ' rpm'); setText('hAmp', fx(S.svI, 2) + ' A'); setText('hSlip', S.svOn ? S.svUs + ' µs' : '–');
     } else {
       setText('hRpm', sgn(S.wm * 60 / TAU, sim.rw ? 0 : 1) + ' rpm');
       setText('hAmp', fx(Math.hypot(S.ia, S.ib), 2) + ' A');
@@ -1897,7 +1873,7 @@
     if (S.slipNow) a.push([T('alerts.slip'), '']);
     if (S.starved) a.push([T('alerts.starved', CS.BOARDS[stepKey()].short, sim.bStep.stepMax.toLocaleString()), '']);
     if (sim.rw && sim.closed() && Math.abs(S.wcmd) >= sim.wMax * 0.98) a.push([T('alerts.sat', Math.round(sim.wMax * 60 / TAU)), '']);
-    if (sim.servo && S.svSat) a.push([T('alerts.svSat'), '']);
+    if (sim.servo && sim.closed() && S.svSat) a.push([T('alerts.svSat', Math.round(sim.wMaxSv * 60 / TAU)), '']);
     if (S.cal) a.push([(S.cal.type === 'gyro' ? T('alerts.calGyro', Math.round((S.cal.prog || 0) * 100)) : T('alerts.calMag', Math.round((S.cal.prog || 0) * 100))), 'info']);
     if (S.t - S.msgT < 4) a.push([S.msg === 'gyro' ? T('alerts.doneGyro') : T('alerts.doneMag'), 'info']);
     if (S.Tm > 80) a.push([T('alerts.hot'), '']);
@@ -1915,13 +1891,13 @@
       setText('calState', T('calState', S.gyroCal, fx(S.gyroBiasEst, 2), S.magCal, uncal ? fx(Math.abs(CS.wrapPi(S.psiHatU - S.thc)) * R2D, 0) : null));
     }
     if (vis('tab-mot') && sim.servo) {
-      setText('svAng', fx(S.sv * R2D, 1) + '° (' + T('kSlipSv') + ' → ' + fx(S.svTarget * R2D, 1) + '°)');
-      setText('svUs', S.svOn ? S.svUs + ' µs' : '–');
-      setText('svSpd', sgn(S.svW * R2D, 0) + ' ' + T('degPerSec'));
-      setText('svTq', fx(S.svTau, 3) + ' N·m (' + Math.round(Math.abs(S.svTau) / sim.svTq * 100) + '%)');
+      setText('svAng', sgn(S.svW * 60 / TAU, 1) + ' rpm');
+      setText('svUs', S.svOn ? S.svUs + ' µs (' + sgn(S.svU * 100, 0) + '%)' : '–');
+      setText('svSpd', sgn(S.sv / TAU, 2) + ' ' + T('turns'));
+      setText('svTq', sgn(S.svTau, 3) + ' N·m (' + Math.round(Math.abs(S.svTau) / sim.svTq * 100) + '%)');
       setText('svCur', fx(S.svI, 2) + ' A · ' + fx(S.svI * sim.P.svV, 1) + ' W');
       setText('svRatio', fx(sim.ratio, 2) + ' : 1');
-      setText('svRange', '±' + fx(90 / sim.ratio, 1) + '°');
+      setText('svRange', fx(sim.svW0 / sim.ratio * R2D, 0) + ' ' + T('degPerSec') + ' (' + fx(sim.svW0 / sim.ratio * 60 / TAU, 1) + ' rpm)');
       setText('svBoard', CS.BOARDS[stepKey()].short + (stepKey() === 'uno' ? ' · Timer1 (Servo.h)' : ' · LEDC (ESP32Servo)'));
     } else if (vis('tab-mot')) {
       const Ip = sim.Iset;
@@ -1982,14 +1958,14 @@
     const { g, W, H } = fitCanvas(cv), ink = css('--ink'), mute = css('--mute'), line = css('--line'), cob = css('--cobalt'), red = css('--red');
     const ml = 46, mr = 10, mt = 8, mb = 26, pw = W - ml - mr, ph = H - mt - mb;
     if (sim.servo) {                                 // straight line from stall torque to no-load speed
-      const w0 = sim.svW0 * R2D, xmax = Math.ceil(w0 / 100) * 100, ymax = Math.ceil(sim.svTq * 4) / 4;
+      const w0 = sim.svW0 * 60 / TAU, xmax = Math.ceil(w0 / 20) * 20, ymax = Math.ceil(sim.svTq * 4) / 4;
       g.font = '13px "IBM Plex Sans Thai", sans-serif'; g.fillStyle = mute; g.strokeStyle = line; g.lineWidth = 1;
       for (let k = 0; k <= 4; k++) { const y = mt + ph - ph * k / 4; g.beginPath(); g.moveTo(ml, y); g.lineTo(ml + pw, y); g.stroke(); g.textAlign = 'right'; g.fillText(fx(ymax * k / 4, 2), ml - 6, y + 4); }
       for (let k = 0; k <= 4; k++) { const x = ml + pw * k / 4; g.textAlign = 'center'; g.fillText(String(xmax * k / 4), x, H - 8); }
       g.textAlign = 'left'; g.fillText('N·m', ml + 6, mt + 12); g.textAlign = 'right'; g.fillText(T('svTorqueX'), ml + pw, mt + 12);
       g.strokeStyle = cob; g.lineWidth = 2.5; g.beginPath();
       g.moveTo(ml, mt + ph - ph * sim.svTq / ymax); g.lineTo(ml + pw * w0 / xmax, mt + ph); g.stroke();
-      const S = sim.S, v = Math.abs(S.svW) * R2D, tq = Math.abs(S.svTau), x = ml + pw * Math.min(1, v / xmax), y = mt + ph - ph * Math.min(1, tq / ymax);
+      const S = sim.S, v = Math.abs(S.svW) * 60 / TAU, tq = Math.abs(S.svTau), x = ml + pw * Math.min(1, v / xmax), y = mt + ph - ph * Math.min(1, tq / ymax);
       g.fillStyle = red; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill();
       g.fillStyle = ink; g.textAlign = v / xmax > 0.6 ? 'right' : 'left'; g.fillText(T('torqueNow'), x + (v / xmax > 0.6 ? -9 : 9), y - 7);
       return;
@@ -2085,7 +2061,7 @@
       head((en ? 'On Rig · ' : 'บนแท่น · ') + B[k].label + (en ? ' (Ground Station)' : ' (สถานีภาคพื้น)'));
       if (k === 'uno') { row('HC-05 TXD', nm('uno', 'D0'), 'brown'); row('HC-05 RXD', nm('uno', 'D1') + (en ? ' (via 5 → 3.3 V divider)' : ' (ผ่านตัวต้านทานแบ่งแรงดัน 5 → 3.3 V)'), 'orange'); row('HC-05 VCC / GND', nm('uno', 'V5') + (en ? ' / GND via breadboard' : ' / GND ผ่านเบรดบอร์ด'), 'red'); }
       row(B[k].short + (en ? ' USB Port' : ' ช่อง USB'), en ? '5 V USB charger' : 'ที่ชาร์จ 5 V บนปลั๊กพ่วง', 'cable');
-      head((en ? 'CubeSat Top · MG996R Servo + Weighted Arm (pulses from ' : 'บนหัวดาวเทียม · เซอร์โว MG996R + แขนถ่วง (พัลส์จาก ') + B[sk].short + ')');
+      head((en ? 'CubeSat Top · MG996R 360° Servo + Weighted Wheel (pulses from ' : 'บนหัวดาวเทียม · เซอร์โว MG996R 360° + ล้อถ่วง (พัลส์จาก ') + B[sk].short + ')');
       row(nm(sk, pin), (en ? 'Servo header signal pin' : 'ขาสัญญาณของหัวเซอร์โว') + (sk === 'esp32' ? (en ? ' (3.3 V logic is enough for the MG996R)' : ' (ลอจิก 3.3 V สั่ง MG996R ได้)') : ''), 'orange');
       row(en ? '2S Batt after switch & INA219 (LM2596 IN+)' : 'แบต 2S หลังสวิตช์และ INA219 (ขา IN+ ของ LM2596)', en ? 'UBEC IN+ (output jumper set to 6 V)' : 'UBEC ขาเข้า + (จัมเปอร์ขาออกตั้งที่ 6 V)', 'red');
       row(en ? '2S Batt− (LM2596 IN−)' : 'แบต 2S ขั้วลบ (ขา IN− ของ LM2596)', en ? 'UBEC IN− (also the boards’ ground, so the signal has its return)' : 'UBEC ขาเข้า − (เป็นกราวด์เดียวกับบอร์ด สัญญาณจึงมีทางไหลกลับ)', 'black');
@@ -2181,11 +2157,11 @@
         : (sk === ro.obc ? `โค้ดตัวอย่างสำหรับ ${B[sk].short} (OBC) ที่คุมเซอร์โวเอง` : `ส่วนที่เพิ่มในโค้ด ${B[sk].short} (อ่านเซนเซอร์) เพื่อสั่งเซอร์โว`));
       setText('codeWheelNote', en
         ? (sk === ro.obc
-          ? `${B[sk].label} receives sensor packets from ${B[ro.hub].short} over UART, fuses gyro & compass, and swings the MG996R arm (${fx(sim.ratio, 2)} servo degrees per CubeSat degree).`
-          : `${B[sk].label} receives servo pulse widths (S lines) from OBC (${B[ro.obc].short}) over the shared serial link and sends them to the MG996R every 20 ms.`)
+          ? `${B[sk].label} receives sensor packets from ${B[ro.hub].short} over UART, fuses gyro & compass, runs PID, and spins the MG996R 360° wheel (it turns ${fx(sim.ratio, 2)}× as far as the CubeSat).`
+          : `${B[sk].label} receives servo pulse widths (S lines) from OBC (${B[ro.obc].short}) over the shared serial link and sends them to the MG996R 360° every 20 ms (1500 µs = stop).`)
         : (sk === ro.obc
-          ? `${B[sk].label} รับแพ็กเก็ตเซนเซอร์จาก ${B[ro.hub].short} ทาง UART รวมไจโรกับเข็มทิศ แล้วแกว่งแขน MG996R (เซอร์โวหมุน ${fx(sim.ratio, 2)} องศาต่อดาวเทียม 1 องศา)`
-          : `${B[sk].label} รับความกว้างพัลส์เป็นบรรทัด S จาก OBC (${B[ro.obc].short}) ทางสายซีเรียลเดียวกับที่ส่งค่าเซนเซอร์ แล้วส่งให้ MG996R ทุก 20 ms`));
+          ? `${B[sk].label} รับแพ็กเก็ตเซนเซอร์จาก ${B[ro.hub].short} ทาง UART รวมไจโรกับเข็มทิศ คำนวณ PID แล้วสั่งล้อถ่วงของ MG996R 360° (ล้อหมุนมากกว่าดาวเทียม ${fx(sim.ratio, 2)} เท่า)`
+          : `${B[sk].label} รับความกว้างพัลส์เป็นบรรทัด S จาก OBC (${B[ro.obc].short}) ทางสายซีเรียลเดียวกับที่ส่งค่าเซนเซอร์ แล้วส่งให้ MG996R 360° ทุก 20 ms (1500 µs = หยุด)`));
     } else if (sim.rw) {
       $('codeWheel').textContent = codeWheel();
       const sk = stepKey();
@@ -2339,13 +2315,13 @@ void loop() {
   }
   // reaction-wheel method: the board on the frame is a ground station
   const CMD_HELP = 'H 45 = คุมทิศ 45°   O 60 = วงโคจรคาบ 60 วิ   P 90 = หมุนดาวเทียมแบบวงเปิด 90°   X = ปลดมอเตอร์ล้อ', CMD_HELP_RW = CMD_HELP;
-  const CMD_HELP_SV = 'H 45 = คุมทิศ 45° (ต้องอยู่ในช่วงที่แขนพาไปถึง)   P 10 = หมุนดาวเทียมแบบวงเปิด 10° จากจุดอ้างอิง   X = หยุดส่งพัลส์เซอร์โว';
+  const CMD_HELP_SV = 'H 45 = คุมทิศ 45°   O 60 = วงโคจรคาบ 60 วิ   P 90 = หมุนดาวเทียมแบบวงเปิด 90°   X = หยุดส่งพัลส์เซอร์โว';
   function codeStation() {
     const b = sim.roles.top, CMD_HELP = sim.servo ? CMD_HELP_SV : CMD_HELP_RW;
     if (b === 'uno') return `// Arduino Uno + HC-05 สถานีภาคพื้น ส่งคำสั่งให้ OBC (Raspberry Pi) ทาง Bluetooth
 // HC-05 ใช้ขา 0/1 ร่วมกับ USB จึงพิมพ์คำสั่งเองไม่ได้ ตัวอย่างนี้ส่งชุดคำสั่งตามเวลา (ถอด HC-05 ตอนอัปโหลด)
 // ${CMD_HELP}
-const char *PLAN[] = ${sim.servo ? '{"P 10", "P -10", "P 0", "X"}' : `{"H 0", "H 90", "H 180", "O ${sim.P.orbitT}", "X"}`};
+const char *PLAN[] = {"H 0", "H 90", "H 180", "O ${sim.P.orbitT}", "X"};
 const unsigned long STEP_MS = 30000;            // เปลี่ยนคำสั่งทุก 30 วินาที
 
 void setup() {
@@ -2550,75 +2526,79 @@ void loop() {
     char c = Serial.read();
     if (c != '\\n') { if (cn < sizeof(cmd) - 1) cmd[cn++] = c; continue; }
     cmd[cn] = 0; cn = 0;
-    if (cmd[0] == 'S') { if (!arm.attached()) arm.attach(SERVO_PIN, 500, 2500); arm.writeMicroseconds(constrain(atoi(cmd + 1), 500, 2500)); }
-    if (cmd[0] == 'X') arm.detach();             // หยุดส่งพัลส์ เซอร์โวปล่อยมอเตอร์
+    if (cmd[0] == 'S') { if (!wheel.attached()) wheel.attach(SERVO_PIN, 1000, 2000); wheel.writeMicroseconds(constrain(atoi(cmd + 1), 1000, 2000)); }
+    if (cmd[0] == 'X') wheel.detach();           // หยุดส่งพัลส์ เซอร์โวปล่อยมอเตอร์
   }`;
-    if (sk === 'uno') return `// เพิ่มในโค้ด Arduino Uno (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R ด้วย Servo.h
-// MG996R: ไฟ 6 V จาก UBEC (ไม่ใช่ขา 5V ของ Uno), กราวด์ร่วมกัน, สายส้มเข้าขา 9
+    if (sk === 'uno') return `// เพิ่มในโค้ด Arduino Uno (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R 360° ด้วย Servo.h
+// เซอร์โว 360°: 1500 µs = หยุด, มากกว่านั้นหมุนทวนเข็ม น้อยกว่าหมุนตามเข็ม ยิ่งห่าง 1500 ยิ่งเร็ว (เต็มที่ราว ±500 µs)
+// ไฟ 6 V จาก UBEC (ไม่ใช่ขา 5V ของ Uno), กราวด์ร่วมกัน, สายส้มเข้าขา 9
+// ถ้าที่ 1500 µs ล้อยังคลานช้า ๆ ให้หมุนทริมเมอร์ในตัวเซอร์โว หรือเลื่อนค่ากลางในโค้ดจนนิ่ง
 #include <Servo.h>
 const int SERVO_PIN = 9;                         // Servo.h ใช้ Timer1 ขา 9 และ 10 จึงใช้ analogWrite ไม่ได้
-Servo arm;
+Servo wheel;
 char cmd[16];
 byte cn = 0;
 
 // ---- ใน setup()
-  arm.attach(SERVO_PIN, 500, 2500);              // 500–2500 µs = 0–180° ของ MG996R
-  arm.writeMicroseconds(1500);                   // แขนอยู่กลาง
+  wheel.attach(SERVO_PIN, 1000, 2000);
+  wheel.writeMicroseconds(1500);                 // หยุดไว้ก่อน
 
 // ---- ใน loop() ก่อนบรรทัด if ((long)(micros() - next) < 0) return;
 ${parse}`;
-    if (sk === sim.roles.hub) return `// เพิ่มในโค้ด ESP32 (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R ด้วย ESP32Servo
-// MG996R: ไฟ 6 V จาก UBEC, กราวด์ร่วมกัน, สายส้มเข้า GPIO18 (ลอจิก 3.3 V สั่งได้)
+    if (sk === sim.roles.hub) return `// เพิ่มในโค้ด ESP32 (อ่านเซนเซอร์): รับความกว้างพัลส์จาก OBC แล้วสั่งเซอร์โว MG996R 360° ด้วย ESP32Servo
+// เซอร์โว 360°: 1500 µs = หยุด, มากกว่านั้นหมุนทวนเข็ม น้อยกว่าหมุนตามเข็ม ยิ่งห่าง 1500 ยิ่งเร็ว
+// ไฟ 6 V จาก UBEC, กราวด์ร่วมกัน, สายส้มเข้า GPIO18 (ลอจิก 3.3 V สั่งได้)
 #include <ESP32Servo.h>
 const int SERVO_PIN = 18;
-Servo arm;
+Servo wheel;
 char cmd[16];
 byte cn = 0;
 
 // ---- ใน setup()
   ESP32PWM::allocateTimer(0);
-  arm.setPeriodHertz(50);                        // พัลส์ทุก 20 ms จากวงจร LEDC ไม่สะดุดตอนอ่าน I²C
-  arm.attach(SERVO_PIN, 500, 2500);
-  arm.writeMicroseconds(1500);
+  wheel.setPeriodHertz(50);                      // พัลส์ทุก 20 ms จากวงจร LEDC ไม่สะดุดตอนอ่าน I²C
+  wheel.attach(SERVO_PIN, 1000, 2000);
+  wheel.writeMicroseconds(1500);
 
 // ---- ใน loop() ก่อนบรรทัด if ((long)(micros() - next) < 0) return;
 ${parse}`;
     return `#include <WiFi.h>
 #include <WiFiUdp.h>
 #include <ESP32Servo.h>
-// ESP32 (OBC) คุมเซอร์โวเอง: รับ CSV จาก Uno ทาง UART2 (GPIO16) รวมไจโรกับเข็มทิศ แล้วแกว่งแขนถ่วง
-// แขนหมุนทางหนึ่ง ดาวเทียมหมุนสวนอีกทาง (กฎข้อที่ 3 ของนิวตัน) มุมเซอร์โวเพิ่ม = แขนทวนเข็ม = ดาวเทียมตามเข็ม
+// ESP32 (OBC) คุมล้อเซอร์โวเอง: รับ CSV จาก Uno ทาง UART2 (GPIO16) รวมไจโรกับเข็มทิศ คิด PID แล้วสั่งความเร็วล้อถ่วง
+// ล้อหมุนทางหนึ่ง ดาวเทียมหมุนสวนอีกทาง (กฎข้อที่ 3 ของนิวตัน) พัลส์เกิน 1500 µs = ล้อทวนเข็ม = ดาวเทียมตามเข็ม
 // ${CMD_HELP_SV}
 const int SERVO_PIN = 18;
-const float RATIO = ${fx(sim.ratio, 2)};                     // (J ดาวเทียม + J แขน) / J แขน: เซอร์โวหมุนกี่องศาต่อดาวเทียม 1 องศา
-const float KP = ${fx(sim.kpSV, 2)}, KI = ${fx(sim.kiSV, 3)}, KD = ${fx(sim.kdSV, 2)};   // ค่าจากหน้านี้
+const float RATIO = ${fx(sim.ratio, 2)};                     // (J ดาวเทียม + J ล้อ) / J ล้อ: ล้อหมุนกี่รอบต่อดาวเทียม 1 รอบ
+const float KP = ${fx(sim.kpRW, 2)}, KI = ${fx(sim.kiRW, 3)}, KD = ${fx(sim.kdRW, 2)};   // ค่าจากหน้านี้
 const float CF_TAU = ${fx(p.cfTau, 1)};                      // ค่าคงที่ฟิลเตอร์ (วิ)
-const float SWEEP = ${p.svRate} * DEG_TO_RAD;          // ความเร็วกวาดแขนในโหมดวงเปิด (rad/s)
-const float SV_MAX = ${fx(0.9 * sim.svW0, 2)};                    // ความเร็วแขนสูงสุดที่สั่ง (rad/s) ไม่เกินที่ MG996R ทำได้
+const float W0 = ${fx(sim.svW0, 2)};                        // ความเร็วตัวเปล่าของ MG996R 360° ที่ ${p.svV} V (rad/s) = พัลส์ห่าง 1500 ไป 500 µs
+const float W_MAX = ${fx(sim.wMaxSv, 2)};                     // ความเร็วล้อสูงสุดที่สั่ง (rad/s)
+const float SPIN = ${p.svRate} * DEG_TO_RAD;            // ความเร็วล้อในโหมดวงเปิด (rad/s)
 const float GYRO_LSB = 131.0 * 57.2958;          // LSB ต่อ rad/s ที่ช่วง ±250 °/s
-float MAG_X0 = 0, MAG_Y0 = 0, GYRO_BIAS = 0;     // ใส่ค่าจากการสอบเทียบ (เข็มทิศ: หมุนดาวเทียมด้วยมือ 1 รอบ)
-Servo arm;
+float MAG_X0 = 0, MAG_Y0 = 0, GYRO_BIAS = 0;     // ใส่ค่าจากการสอบเทียบ
+Servo wheel;
 WiFiUDP udp;
 IPAddress station;
 char line[96];
 byte n = 0;
-char mode = 'P';
-float psi = 0, integ = 0, ref = 0, sv = HALF_PI, goal = HALF_PI, svRef = HALF_PI;
-float svRate = 0, rateLp = 0, cmdLp = 0;
+char mode = 'X';
+float psi = 0, w = 0, integ = 0, ref = 0, refRate = 0, left = 0;
 unsigned long last = 0;
 
 float wrapPi(float a) { while (a > PI) a -= TWO_PI; while (a < -PI) a += TWO_PI; return a; }
-void writeArm(float a) {                         // มุมเซอร์โว 0…π → 500…2500 µs
-  sv = constrain(a, 0, PI);
-  arm.writeMicroseconds(500 + lroundf(sv / PI * 2000));
+void setWheel(float wr) {                        // ไม่มีเซนเซอร์ความเร็วในเซอร์โว: แปลงความเร็วที่ต้องการเป็นพัลส์ตรง ๆ
+  w = constrain(wr, -W_MAX, W_MAX);
+  wheel.writeMicroseconds(1500 + lroundf(500 * w / W0));
 }
 void command(char *c) {
   float v = atof(c + 1);
-  mode = c[0]; integ = 0; svRate = 0; cmdLp = 0;
-  if (mode == 'X') { arm.detach(); return; }
-  if (!arm.attached()) arm.attach(SERVO_PIN, 500, 2500);
-  if (mode == 'H') ref = v * DEG_TO_RAD;
-  if (mode == 'P') goal = constrain(svRef + RATIO * v * DEG_TO_RAD, 0, PI);   // วงเปิด: เซอร์โวหมุน RATIO เท่าของมุมที่ต้องการ
+  mode = c[0]; integ = 0;
+  if (mode == 'X') { setWheel(0); wheel.detach(); return; }
+  if (!wheel.attached()) wheel.attach(SERVO_PIN, 1000, 2000);
+  if (mode == 'H') { ref = v * DEG_TO_RAD; refRate = 0; }
+  if (mode == 'O') { ref = psi; refRate = TWO_PI / max(v, 10.0f); }
+  if (mode == 'P') left = RATIO * v * DEG_TO_RAD;  // วงเปิด: ล้อต้องหมุนมากกว่ามุมที่ต้องการ RATIO เท่า (นับจากความเร็วที่สั่ง)
 }
 
 void setup() {
@@ -2626,9 +2606,9 @@ void setup() {
   WiFi.softAP("cubesat-obc", "cubesat123");
   udp.begin(4210);
   ESP32PWM::allocateTimer(0);
-  arm.setPeriodHertz(50);
-  arm.attach(SERVO_PIN, 500, 2500);
-  writeArm(HALF_PI);                             // เริ่มที่แขนกลาง ไปได้ทั้งสองทาง
+  wheel.setPeriodHertz(50);
+  wheel.attach(SERVO_PIN, 1000, 2000);
+  setWheel(0);
 }
 
 void loop() {
@@ -2648,22 +2628,23 @@ void loop() {
     float magPsi = atan2f(v[5] - MAG_Y0, v[4] - MAG_X0);
     psi += rate * dt;
     psi += dt / (CF_TAU + dt) * wrapPi(magPsi - psi);
-    if (mode == 'P') { float st = SWEEP * dt; writeArm(sv + constrain(goal - sv, -st, st)); }
-    if (mode == 'H') {
-      float e = wrapPi(ref - psi);
-      if (fabsf(e) < 0.26 && sv > 0 && sv < PI) integ = constrain(integ + e * dt, -1, 1);
-      float a = 1 - expf(-dt / 0.12);            // เกลี่ยไจโรกับส่วนที่แขนทำเองเท่ากัน ความหน่วงของเซอร์โวจึงหักกันพอดี
-      rateLp += (rate - rateLp) * a; cmdLp += (svRate / RATIO - cmdLp) * a;
-      float want = KP * e + KI * integ - KD * (rateLp - cmdLp);   // ดาวเทียมควรหมุนเร็วเท่าไร (rad/s)
-      float prev = sv;
-      writeArm(sv + constrain(want * RATIO, -SV_MAX, SV_MAX) * dt);
-      svRate = (sv - prev) / dt;
+    if (mode == 'P') {                           // นับมุมล้อจากความเร็วที่สั่ง แล้วหยุดเมื่อครบ
+      float step = constrain(4 * left, -SPIN, SPIN);
+      if (fabsf(left) < 0.0035f) step = 0;
+      setWheel(step); left -= w * dt;
+    }
+    if (mode == 'H' || mode == 'O') {
+      ref += refRate * dt;
+      float e = mode == 'H' ? wrapPi(ref - psi) : ref - psi;
+      if (fabsf(e) < 0.26 && fabsf(w) < W_MAX) integ = constrain(integ + e * dt, -1, 1);
+      float ad = KP * e + KI * integ - KD * rate;   // ความเร่งที่ดาวเทียมต้องการ
+      setWheel(w + ad * RATIO * dt);                // ล้อเร่งสวนทาง RATIO เท่า
     }
     static byte tick = 0;
     if (++tick >= 10 && station) {
       tick = 0;
       udp.beginPacket(station, 4211);
-      udp.printf("T %.1f %.1f", psi * RAD_TO_DEG, sv * RAD_TO_DEG);   // ทิศ (องศา) และมุมเซอร์โว (องศา)
+      udp.printf("T %.1f %.0f", psi * RAD_TO_DEG, w * 9.549);   // ทิศ (องศา) และรอบล้อ (rpm)
       udp.endPacket();
     }
   }
@@ -2779,10 +2760,10 @@ void loop() {
         { x: d.t, y: d.phi, c: C.red, w: 1.4 }, { x: d.t, y: d.ref, c: C.mute, dash: true, w: 1.6 },
         { x: d.t, y: d.psi, c: C.cob, w: 2 }, { x: d.t, y: d.thc, c: C.ink, w: 2 }], { title: T('chartAttTitle'), minSpan: 10 });
     } else if (chart === 'mot' && sim.servo) {
-      const d = windowSeries(win, ['rpm', 'iamp', 'enc']), h3 = (H - mt - mb - 16) / 3;
-      panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: T('degPerSec'), minSpan: 20 });
+      const d = windowSeries(win, ['rpm', 'iamp', 'sps']), h3 = (H - mt - mb - 16) / 3;
+      panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: 'rpm', minSpan: 4 });
       panel(g, ml, mt + h3 + 8, pw, h3, t0, t1, [{ x: d.t, y: d.iamp, c: C.red }], { title: 'A', lo: 0, hi: Math.max(0.3, sim.svIst * 1.05) });
-      panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.enc, c: C.ink }], { title: T('chartSvAng'), lo: -5, hi: 185 });
+      panel(g, ml, mt + 2 * h3 + 16, pw, h3, t0, t1, [{ x: d.t, y: d.sps, c: C.ink }], { title: T('chartSvUs'), lo: 1000, hi: 2000 });
     } else if (chart === 'mot') {
       const d = windowSeries(win, ['rpm', 'iamp', 'lag']), h3 = (H - mt - mb - 16) / 3;
       panel(g, ml, mt, pw, h3, t0, t1, [{ x: d.t, y: d.rpm, c: C.cob }], { title: 'rpm', minSpan: 2 });

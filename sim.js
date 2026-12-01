@@ -1,6 +1,7 @@
 /* sim.js — physics, sensor and controller models for a CubeSat hanging on a sling. Three ways to turn it:
-   'servo' a 180° hobby servo (MG996R) on top of the CubeSat swings a weighted arm; the reaction turns the CubeSat
-           the other way (Newton's third law). The sling only carries the weight;
+   'servo' a 360° continuous-rotation hobby servo (MG996R 360°) on top of the CubeSat spins a disc with brass weights
+           round its rim; the reaction turns the CubeSat the other way (Newton's third law), as many turns as you like.
+           The sling only carries the weight;
    'rw'    a reaction wheel on top of the CubeSat (NEMA17 + flywheel); the sling only carries the weight;
    'sling' a stepper on the frame twists the top of a torsion sling and the CubeSat follows.
    All angles are clockwise-positive seen from above (compass sense), radians internally. Step 25 µs. */
@@ -39,15 +40,17 @@
     nylon: { label: 'เอ็นไนลอน', G: 1.0e9, eta: 1.0, allow: 20e6 },
     pe: { label: 'สาย PE ถัก (Dyneema) บิดน้อยมาก', G: 1.5e9, eta: 0.05, allow: 1200e6 }
   };
-  // MG996R (TowerPro datasheet): stall 9.4 kgf·cm and 0.17 s/60° at 4.8 V, 11 kgf·cm and 0.14 s/60° at 6 V; stall
-  // current 2.5 A at 6 V; dead band 5 µs; 55 g. A brushed motor drives the output through ≈300:1 metal gears and a
-  // pot on the output closes the position loop. Jg is the motor's rotor seen at the output (Jrotor × N², estimated),
-  // fric the gear friction that sets the 170 mA no-load running current.
-  const SERVO = { key: 'MG996R', label: 'MG996R', mass: 0.055, v: [4.8, 6.0], tq: [9.4, 11.0], spd: [0.17, 0.14], Ist6: 2.5,
-    Iidle: 0.01, db: 5, us: [500, 2500], band: 4, Jg: 1.5e-3, fric: 0.07 };
-  // the arm on the horn: a 106 mm (2U) or 92 mm (ArduSat) aluminium bar, 12 × 4 mm, with a brass weight on each end.
-  // The weights' centres sit 41 mm (2U) or 34 mm (ArduSat) from the shaft so they clear the yoke rods.
-  const ARM = { '2u': 0.041, ardusat: 0.034 };
+  // MG996R 360° (TowerPro continuous-rotation version): stall 9.4 kgf·cm at 4.8 V and 11 kgf·cm at 6 V, no load
+  // 0.19 s/60° at 4.8 V and 0.15 s/60° at 6 V, stall current 2.5 A at 6 V, dead band 1 µs. With the pot fixed at its
+  // middle, the pulse sets a drive voltage instead of an angle: 1500 µs stops it, the drive grows with the distance
+  // from 1500 µs (full at ±500 µs here), so speed control is open loop. Jg is the motor's rotor seen at the output
+  // (Jrotor × N², estimated), fric the gear friction that gives the ≈170 mA no-load running current.
+  const SERVO = { key: 'MG996R-360', label: 'MG996R 360°', mass: 0.055, v: [4.8, 6.0], tq: [9.4, 11.0], spd: [0.19, 0.15], Ist6: 2.5,
+    Iidle: 0.01, db: 1, mid: 1500, span: 500, Jg: 1.5e-3, fric: 0.07 };
+  // the wheel on the horn: an aluminium disc 3 mm thick with brass weights (Ø16 mm) standing round its rim, their
+  // centres 42 mm (2U) or 36 mm (ArduSat) from the shaft so the spinning disc clears the yoke rods
+  const ARM = { '2u': 0.042, ardusat: 0.036 };
+  const WT_R = 0.008;                    // weight radius, m
   // which board does what for a given board on the frame. In the 1U ArduSat there is no room for a USB plug between
   // the stacked boards, so the hub talks to the Pi over the Pi's GPIO UART (pins 8 and 10) instead of a USB cable.
   function rolesFor(top, sat) {
@@ -72,7 +75,7 @@
   };
   const DEFAULTS = {
     sat: '2u', act: 'servo',
-    armMass: 0.096, svRate: 90, svV: 6,
+    armMass: 0.020, svN: 8, svRate: 240, svV: 6,
     motor: '17HS4401', driver: 'TMC2209', ms: 16, Ipk: 1.2, Vs: 24, gear: 1, ihold: 0.5,
     vmax: 180, amax: 720,
     wire: 'pe', wd: 0.3, wl: 0.60, zeta: 0.01, mass: 0.85,
@@ -124,10 +127,11 @@
       this.Jfly = 1.5e-4; this.Jw = this.Jm + this.Jfly;
       this.JcRW = this.Jc + 2.2e-4;
       this.ratio = (this.JcRW + this.Jw) / this.Jw;          // wheel turns per cube turn (momentum balance)
-      // servo: brass weights (Ø24 mm) on a bar; the servo case, cradle, yoke and UBEC turn with the cube
-      const R = ARM[p.sat] || ARM['2u'], m = p.armMass, L = 2 * R + 0.024, mb = 2700 * L * 0.012 * 0.004;
-      this.armR = R;
-      this.Ja = 2 * m * R * R + m * 0.012 * 0.012 + mb * (L * L + 0.012 * 0.012) / 12 + 1e-6;
+      // servo: N brass weights (Ø16 mm) on an aluminium disc; the servo case, cradle, yoke and UBEC turn with the cube
+      const R = ARM[p.sat] || ARM['2u'], m = p.armMass, N = Math.round(p.svN), Rd = R + WT_R + 0.001;
+      const md = 2700 * Math.PI * Rd * Rd * 0.003;                                                 // disc mass, kg
+      this.armR = R; this.discR = Rd;
+      this.Ja = N * m * (R * R + WT_R * WT_R / 2) + md * Rd * Rd / 2 + 1e-6;                       // weights + disc + horn
       this.JcSV = this.Jc + 1.6e-4;
       const Jt = this.JcSV + this.Ja;
       this.Jd = this.Ja + SERVO.Jg - this.Ja * this.Ja / Jt;   // what the servo's own loop has to swing
@@ -135,8 +139,8 @@
       this.svTq = (SERVO.tq[0] + (SERVO.tq[1] - SERVO.tq[0]) * f) * 0.0980665;                    // kgf·cm → N·m
       this.svW0 = (Math.PI / 3) / (SERVO.spd[0] + (SERVO.spd[1] - SERVO.spd[0]) * f);              // no-load speed, rad/s
       this.svIst = SERVO.Ist6 * p.svV / 6;
-      this.svDb = SERVO.db / 2 / (SERVO.us[1] - SERVO.us[0]) * Math.PI;                             // ± half the dead band
-      if (this.servo) this.ratio = Jt / this.Ja;               // servo turns per cube turn
+      this.wMaxSv = 0.95 * this.svW0;                          // wheel speed limit the OBC asks for, rad/s rel.
+      if (this.servo) this.ratio = Jt / this.Ja;               // wheel turns per cube turn
       const Jbody = this.rw ? this.JcRW + this.Jw : this.servo ? Jt : this.Jc;
       this.cw = 2 * p.zeta * Math.sqrt(this.kw * Jbody);
       this.SAT = SATS[p.sat] || SATS['2u']; this.cq = this.SAT.cq;
@@ -148,7 +152,6 @@
       this.bStep = this.cubeAct ? (this.roles.obc === 'esp32' ? this.bObc : this.bHub) : this.bTop;
       this.stepInCube = this.cubeAct ? (this.bStep === this.bObc ? 'obc' : 'hub') : null;
       this.kpRW = 2.0 * p.kp; this.kiRW = 0.6 * p.ki; this.kdRW = 1.2 * p.kd;
-      this.kpSV = 5 * p.kp; this.kiSV = 2 * p.ki; this.kdSV = p.kd / 1.7;
       this.wMax = 30;                                           // wheel speed limit the OBC asks for, rad/s rel.
       this.gyroSens = 32768 / p.gyroFs;
       const adc = this.bHub.adc;
@@ -190,10 +193,10 @@
         refU: NaN, integ: 0, phiCmd: 0, wcmd: 0, rwRef: 0, refRamp: 0,
         linkQ: [], sent: 0, recv: 0, lost: 0, lastLat: 0, obcLastT: 0, cal: null, msg: '', msgT: -10,
         nImu: 0, nMag: 0, nHub: 0, nObc: 0, nEnc: 0, nSlow: 0,
-        // servo: shaft angle 0…π (500…2500 µs), counter-clockwise seen from above; the arm starts in the middle
-        sv: HALF, svW: 0, svAcc: 0, svCmd: HALF, svGoal: HALF, svTarget: HALF, svRef: HALF, svUs: 1500, svOn: true,
-        svI: SERVO.Iidle, svTau: 0, svSat: false, svPacc: 0, svPn: 0, svPavg: 0, nPwm: 0, pwmT: 0,
-        svCmdObc: HALF, svCmdRate: 0, rateLp: 0, cmdRateLp: 0, hand: null
+        // servo wheel: angle and speed against the cube, counter-clockwise seen from above. The board only knows the
+        // speed it asked for, so it keeps its own dead-reckoned wheel angle (svEst) for open-loop moves.
+        sv: 0, svW: 0, svAcc: 0, svCmd: 0, svEst: 0, svGoal: 0, svRef: 0, svU: 0, svUs: SERVO.mid, svOn: true,
+        svI: SERVO.Iidle, svTau: 0, svSat: false, svPacc: 0, svPn: 0, svPavg: 0, nPwm: 0, pwmT: 0
       };
       this.thermal();
       const nH = 4000, nS = 8192;
@@ -210,10 +213,7 @@
     wheel() { return this.S.thm - this.S.thm0; }                                // rotor angle against its stator
     guess() {                                                                   // open-loop cube angle
       const S = this.S;
-      return this.servo ? (S.sv - S.svRef) / this.ratio : this.rw ? (S.rwRef - this.wheel()) / this.ratio : this.phi();
-    }
-    svReach() {                       // headings the arm can still reach from here, [lowest, highest] in rad (estimate frame)
-      const S = this.S; return [S.psiHatU - S.sv / this.ratio, S.psiHatU + (Math.PI - S.sv) / this.ratio];
+      return this.servo ? (S.svEst - S.svRef) / this.ratio : this.rw ? (S.rwRef - this.wheel()) / this.ratio : this.phi();
     }
 
     set(k, v) {
@@ -247,25 +247,21 @@
 
     setMode(m) {
       const S = this.S;
-      if (this.servo && m === 'orbit') return;              // endless turning is beyond a 180° servo
       if (m !== 'calmag' && m !== 'calgyro') S.cal = null;
       S.mode = m; S.modeT = S.t; S.integ = 0; S.refU = NaN;
+      const wNow = this.servo ? S.svW : S.wm;                 // the actuator's speed now, so a closed loop starts smoothly
       if (m === 'hold' || m === 'sun') {
         const k = Math.round((this.guess() - S.psiHatU) / TAU); S.psiHatU += k * TAU; S.psiGyroU += k * TAU;
-        S.wcmd = S.wm;
+        S.wcmd = wNow;
       }
       if (this.rw && m === 'pos') S.rwRef = this.wheel() + this.ratio * this.P.topTarget * D2R;
       if (this.servo) {
-        if (m === 'pos') S.svRef = S.svCmd - this.ratio * this.P.topTarget * D2R;   // the arm stays where it is
-        S.svGoal = S.svCmd; S.svCmdObc = S.svCmd; S.svCmdRate = 0; S.rateLp = S.rateHat; S.cmdRateLp = 0;
-        // a full turn for the compass is beyond the servo: someone turns the CubeSat one turn by hand, then turns it
-        // back so the sling is not left twisted
-        if (m === 'calmag') S.hand = { w: 24 * D2R, from: S.thc };
-        else if (S.hand && S.hand.back === undefined) S.hand = { back: S.hand.from };
+        if (m === 'pos') S.svRef = S.svEst - this.ratio * this.P.topTarget * D2R;   // the wheel stays where it is
+        S.svGoal = S.svEst; S.svSat = false;
       }
-      if (this.rw && (m === 'orbit' || m === 'calmag')) {
+      if (this.cubeAct && (m === 'orbit' || m === 'calmag')) {
         const k = Math.round((this.guess() - S.psiHatU) / TAU); S.psiHatU += k * TAU; S.psiGyroU += k * TAU;
-        S.refRamp = S.psiHatU; S.wcmd = S.wm;
+        S.refRamp = S.psiHatU; S.wcmd = wNow;
       }
       if (m === 'calgyro') S.cal = { type: 'gyro', sum: 0, n: 0, start: S.t, until: S.t + 2, prog: 0 };
       if (m === 'calmag') S.cal = { type: 'mag', mnx: 1e9, mxx: -1e9, mny: 1e9, mxy: -1e9, start: S.psiGyroU, until: S.t + 60, prog: 0 };
@@ -274,11 +270,9 @@
     applyMode() {
       const S = this.S, p = this.P, g = S.gen, spr = this.spr;
       S.enabled = S.mode !== 'off';
-      if (this.servo) {                                // open loop: the arm angle the momentum balance asks for
-        if (S.mode === 'pos') {
-          const want = S.svRef + this.ratio * p.topTarget * D2R;
-          S.svGoal = clamp(want, 0, Math.PI); S.svSat = want < -1e-6 || want > Math.PI + 1e-6;
-        } else if (S.mode !== 'hold' && S.mode !== 'sun') S.svGoal = S.svCmd;
+      if (this.servo) {                                // open loop: the wheel angle the momentum balance asks for
+        if (S.mode === 'pos') S.svGoal = S.svRef + this.ratio * p.topTarget * D2R;
+        else if (!this.closed() && S.mode !== 'sun') { S.svGoal = S.svEst; S.svCmd = 0; }
         return;
       }
       if (this.rw) {                                   // the wheel turns the other way, ratio times further than the cube
@@ -320,7 +314,7 @@
           const c = S.linkQ[k];
           if (c.ta <= t) {
             S.linkQ.splice(k, 1); S.recv++; S.lastLat = c.ta - c.ts;
-            if (this.servo) { if (S.mode === 'hold' || S.mode === 'sun') S.svCmd = S.svGoal = c.sv; }
+            if (this.servo) { if (this.closed() || S.mode === 'sun') S.svCmd = c.w; }
             else if (this.rw && this.closed()) { S.gen.mode = 'vel'; S.gen.vt = c.w * this.spr; }
             else if (S.mode === 'hold' || S.mode === 'sun') {
               if (this.rw) { S.gen.mode = 'vel'; S.gen.vt = c.w * this.spr; }
@@ -421,37 +415,34 @@
       if (S.t >= this.nextRec) { this.record(); this.nextRec += 0.005; }
     }
     // ------------------------------------------------------------------ servo on the CubeSat
-    // The board sends a pulse every 20 ms; its width (500…2500 µs) is the angle the servo's own loop drives to. Inside
-    // the case a proportional drive with a 5 µs dead band runs a brushed motor through the gears; in the dead band the
-    // bridge brakes, with no pulses it lets go. The arm and the cube push on each other through the gears: the cube
-    // gets Ja·α̈ the other way, so the total spin (Jcube + Jarm)·ω + Jarm·α̇ only changes by outside torques.
+    // The board sends a pulse every 20 ms. A 360° servo turns its width into a drive: 1500 µs stops, the further from
+    // 1500 µs the harder it drives (full at ±500 µs), with no speed feedback inside. The brushed motor then turns the
+    // wheel through the gears, and wheel and cube push on each other: the cube gets Ja·α̈ the other way, so the total
+    // spin (Jcube + Jwheel)·ω + Jwheel·α̇ only changes by outside torques (sling, air).
     servoStep(t, dt) {
       const S = this.S, p = this.P, SV = SERVO, Jt = this.JcSV + this.Ja, r = this.Ja / Jt;
-      if (S.mode === 'pos') {                          // the board sweeps the command toward the goal (svRate °/s)
-        const st = p.svRate * D2R * dt; S.svCmd += clamp(S.svGoal - S.svCmd, -st, st);
+      if (S.mode === 'pos') {                          // open loop: run toward the goal at up to svRate, by dead reckoning
+        const d = S.svGoal - S.svEst, vmax = p.svRate * D2R;
+        S.svCmd = Math.abs(d) < 0.2 * D2R ? 0 : clamp(4 * d, -vmax, vmax);
       }
       if (t >= S.nPwm) {
         S.nPwm += 0.02; S.svOn = S.enabled;
         if (S.svOn) {
-          let us = Math.round(SV.us[0] + clamp(S.svCmd, 0, Math.PI) / Math.PI * (SV.us[1] - SV.us[0]));   // writeMicroseconds()
-          if (this.bStep.key === 'uno' && this.r() < 0.015) us += 1 + Math.floor(this.r() * 5);           // Timer1 ISR held up by another ISR
+          let us = Math.round(SV.mid + SV.span * clamp(S.svCmd / this.svW0, -1, 1));          // writeMicroseconds()
+          if (this.bStep.key === 'uno' && this.r() < 0.015) us += 1 + Math.floor(this.r() * 5);   // Timer1 ISR held up by another ISR
           S.svUs = us; S.pwmT = t;
-          S.svTarget = clamp((us - SV.us[0]) / (SV.us[1] - SV.us[0]) * Math.PI, 0, Math.PI);
+          const off = us - SV.mid;
+          S.svU = Math.abs(off) <= SV.db / 2 ? 0 : clamp(off / SV.span, -1, 1);
         }
       }
-      const err = S.svTarget - S.sv, Tq = this.svTq, w0 = this.svW0;
-      const u = !S.svOn || Math.abs(err) <= this.svDb ? 0 : clamp(err / (SV.band * D2R), -1, 1);
-      const tem = S.svOn ? Tq * (u - S.svW / w0) : 0;            // drive minus back-EMF (a short-circuit brake when u = 0)
-      let hand = 0;
-      if (S.hand) {
-        const h = S.hand, back = h.back !== undefined, d = back ? h.back - S.thc : 0;
-        if (back && Math.abs(d) < 0.002 && Math.abs(S.wc) < 0.001) S.hand = null;      // let go
-        else hand = clamp(Jt * ((back ? clamp(2 * d, -HALF / 1.5, HALF / 1.5) : h.w) - S.wc) / 0.25, -0.05, 0.05);
-      }
+      // the board's own idea of where the wheel is: the speed it asked for, as the pulse it sent says
+      if (S.svOn) S.svEst += clamp((S.svUs - SV.mid) / SV.span, -1, 1) * this.svW0 * dt;
+      const Tq = this.svTq, w0 = this.svW0, u = S.svOn ? S.svU : 0;
+      const tem = S.svOn ? Tq * (u - S.svW / w0) : 0;           // drive minus back-EMF (a short-circuit brake at 1500 µs)
       const tauS = -this.kw * S.thc - this.cw * S.wc; S.tauS = tauS;
-      const text = tauS - this.cq * S.wc * Math.abs(S.wc) + S.tauAir + hand;
+      const text = tauS - this.cq * S.wc * Math.abs(S.wc) + S.tauAir;
       let acc;
-      if (S.svW === 0 && Math.abs(tem + r * text) <= SV.fric) acc = 0;          // gears hold: the arm turns with the cube
+      if (S.svW === 0 && Math.abs(tem + r * text) <= SV.fric) acc = 0;          // gears hold: the wheel turns with the cube
       else {
         const fr = SV.fric * Math.sign(S.svW !== 0 ? S.svW : tem + r * text);
         acc = (tem - fr + r * text) / this.Jd;
@@ -462,8 +453,6 @@
       const ac = (text + this.Ja * acc) / Jt;
       S.wc += ac * dt; S.thc += S.wc * dt; S.ac = ac;
       S.sv += S.svW * dt; S.svAcc = acc;
-      const lo = -0.05, hi = Math.PI + 0.05;                     // hard stops just past the pot's ends
-      if (S.sv < lo || S.sv > hi) { S.wc -= r * S.svW; S.sv = clamp(S.sv, lo, hi); S.svW = 0; }   // the arm stops, the cube shares its spin
       S.svTau = tem;
       S.svI = SV.Iidle + (u !== 0 ? this.svIst * Math.abs(tem) / Tq : 0);
       S.svPacc += p.svV * S.svI; S.svPn++;
@@ -589,27 +578,23 @@
           this.stopHere(); this.setMode('pos');
         }
       }
-      if (S.mode === 'hold' || S.mode === 'sun' || (this.rw && this.closed())) {
+      if (S.mode === 'hold' || S.mode === 'sun' || (this.cubeAct && this.closed())) {
         let refU;
-        if (this.rw && S.mode !== 'hold') { S.refRamp += (S.mode === 'orbit' ? 360 / p.orbitT : 24) * D2R * dt; refU = S.refRamp; }
+        if (this.cubeAct && S.mode !== 'hold') { S.refRamp += (S.mode === 'orbit' ? 360 / p.orbitT : 24) * D2R * dt; refU = S.refRamp; }
         else if (S.mode === 'hold') refU = S.psiHatU + wrapPi(p.headingRef * D2R - S.psiHatU);
         else refU = S.sunValid ? S.psiHatU + S.sunBearing : (isNaN(S.refU) ? S.psiHatU : S.refU);
         S.refU = refU;
         const e = refU - S.psiHatU;
         if (Math.abs(e) < 0.26 && !(this.servo && S.svSat)) S.integ = clamp(S.integ + e * dt, -1, 1);   // integrate only near the target (anti-windup)
         if (this.servo) {
-          // the cube angle follows the arm (ψ = ψfree + (sv − svRef)/ratio): turn the arm at the rate that closes the error,
-          // and cancel any spin the arm did not cause (a push, the sling, the air)
-          const a = 1 - Math.exp(-dt / 0.12);                          // same smoothing on both, so the servo's lag cancels
-          S.rateLp += (S.rateHat - S.rateLp) * a; S.cmdRateLp += (S.svCmdRate / this.ratio - S.cmdRateLp) * a;
-          const free = S.rateLp - S.cmdRateLp;
-          const want = this.kpSV * e + this.kiSV * S.integ - this.kdSV * free;               // wanted cube rate, rad/s
-          const wl = 0.9 * this.svW0, prev = S.svCmdObc;
-          let cmd = prev + clamp(want * this.ratio, -wl, wl) * dt;
-          S.svSat = cmd < 0 || cmd > Math.PI; cmd = clamp(cmd, 0, Math.PI);
-          S.svCmdRate = (cmd - prev) / dt; S.svCmdObc = cmd; S.phiCmd = cmd; S.sent++;
+          // wanted cube acceleration from a PID on attitude; the wheel must speed up the other way to give it. The
+          // servo has no speed feedback: the OBC asks for a speed and the board turns it into a pulse width.
+          const ad = this.kpRW * e + this.kiRW * S.integ - this.kdRW * S.rateHat;
+          const w = S.wcmd + ad * this.ratio * dt;
+          S.svSat = Math.abs(w) >= this.wMaxSv; S.wcmd = clamp(w, -this.wMaxSv, this.wMaxSv);
+          S.phiCmd = S.wcmd; S.sent++;
           const lat = this.stepInCube === 'obc' ? 2e-4 : 48 * 10 / this.roles.serial.baud + 0.6e-3;
-          S.linkQ.push({ ts: S.t, ta: S.t + lat + 0.3e-3 * Math.abs(this.gauss()), sv: cmd });
+          S.linkQ.push({ ts: S.t, ta: S.t + lat + 0.3e-3 * Math.abs(this.gauss()), w: S.wcmd });
         } else if (this.rw) {
           // wanted cube acceleration from a PID on attitude; the wheel must spin up the other way to give it
           const ad = this.kpRW * e + this.kiRW * S.integ - this.kdRW * S.rateHat;
@@ -662,8 +647,8 @@
     record() {
       const S = this.S, H = this.H, i = H.i, f = H.f, phi = this.phi();
       f.t[i] = S.t; f.thc[i] = S.thc * R2D; f.psi[i] = S.psiHatU * R2D;
-      // wheel or servo: the cube angle the momentum balance predicts
-      f.phi[i] = this.servo ? (S.sv - S.svRef) / this.ratio * R2D : this.rw ? -this.wheel() / this.ratio * R2D : phi * R2D;
+      // wheel or servo: the cube angle the momentum balance predicts from the wheel's turning since the start
+      f.phi[i] = this.servo ? S.sv / this.ratio * R2D : this.rw ? -this.wheel() / this.ratio * R2D : phi * R2D;
       f.ref[i] = isNaN(S.refU) ? NaN : S.refU * R2D; f.twist[i] = (phi - S.thc) * R2D;
       f.rpm[i] = S.wm * 60 / TAU; f.iamp[i] = Math.hypot(S.ia, S.ib); f.te[i] = S.Te;
       f.lag[i] = wrapPi(S.eApplied - NR * S.thm) * R2D;
@@ -672,8 +657,8 @@
       const sun = S.pkt ? S.pkt.sun : null;
       f.s0[i] = sun ? sun[0] : 0; f.s1[i] = sun ? sun[1] : 0; f.s2[i] = sun ? sun[2] : 0; f.s3[i] = sun ? sun[3] : 0;
       f.enc[i] = S.encErr; f.sps[i] = S.gen.v;
-      if (this.servo) {                         // servo: arm speed, current, torque, position error, angle, pulse width
-        f.rpm[i] = S.svW * R2D; f.iamp[i] = S.svI; f.te[i] = S.svTau; f.lag[i] = (S.svTarget - S.sv) * R2D;
+      if (this.servo) {                         // servo: wheel speed, current, torque, angle, pulse width
+        f.rpm[i] = S.svW * 60 / TAU; f.iamp[i] = S.svI; f.te[i] = S.svTau; f.lag[i] = 0;
         f.enc[i] = S.sv * R2D; f.sps[i] = S.svUs;
       }
       H.i = (i + 1) % H.n; if (H.len < H.n) H.len++;
